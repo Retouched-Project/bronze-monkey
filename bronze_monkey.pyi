@@ -860,6 +860,14 @@ class RegistrationResultEvent(TypedDict):
     type: Literal["RegistrationResult"]
     success: bool
 
+class HostInfoUpdateResultEvent(TypedDict):
+    type: Literal["HostInfoUpdateResult"]
+    success: bool
+
+class UnregistrationResultEvent(TypedDict):
+    type: Literal["UnregistrationResult"]
+    success: bool
+
 class RegistrationPendingEvent(TypedDict):
     type: Literal["RegistrationPending"]
     info: BMRegistryInfo
@@ -1030,6 +1038,8 @@ Event = Union[
     ConnectionFailedEvent,
     PeerRegisteredEvent,
     RegistrationResultEvent,
+    HostInfoUpdateResultEvent,
+    UnregistrationResultEvent,
     RegistrationPendingEvent,
     SlotAssignedEvent,
     HostConnectedEvent,

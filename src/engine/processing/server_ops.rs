@@ -471,6 +471,128 @@ mod tests {
     }
 
     #[test]
+    fn a_game_hears_its_update_and_its_removal_answered() {
+        use crate::engine::events::{Command, Event};
+
+        let info = BMRegistryInfo {
+            slot_id: 0,
+            app_id: "app".to_string(),
+            current_players: Some(1),
+            max_players: Some(4),
+            device: DeviceCore::new("game".to_string(), "Game".to_string(), DeviceType::Unity),
+            device_address: BMAddress::new("10.0.0.3".to_string(), 9080, 9081),
+        };
+        type Answered = fn(&Event) -> bool;
+        let cases: [(Command, Answered); 2] = [
+            (
+                Command::UpdateHostInfo {
+                    target: "reg".to_string(),
+                    info,
+                    return_method: None,
+                },
+                |e| matches!(e, Event::HostInfoUpdateResult { success: true }),
+            ),
+            (
+                Command::Unregister {
+                    target: "reg".to_string(),
+                    return_method: None,
+                },
+                |e| matches!(e, Event::UnregistrationResult { success: true }),
+            ),
+        ];
+
+        for (command, answered) in cases {
+            let mut eng = registry_server();
+            joined(&mut eng, "game", DeviceType::Unity);
+
+            let mut game = Engine::new();
+            game.init_local_device(DeviceCore::new(
+                "game".to_string(),
+                "Game".to_string(),
+                DeviceType::Unity,
+            ));
+            game.configure(EngineConfig {
+                endpoint: Some(crate::policy::EndpointMode::Game),
+                opens_sessions: false,
+                ..Default::default()
+            })
+            .unwrap();
+            game.push_registry_update(crate::engine::device_registry::DeviceRecord::new(
+                DeviceCore::new(
+                    "reg".to_string(),
+                    "Registry".to_string(),
+                    DeviceType::Server,
+                ),
+                None,
+            ));
+
+            let call = game.emit(command, None).unwrap().outgoings.remove(0);
+            let answer = eng
+                .process_incoming(call.message(), &Default::default())
+                .outgoings
+                .into_iter()
+                .find(|o| o.target_device_id == "game")
+                .expect("the registry answers the game");
+            let events = game
+                .process_incoming(answer.message(), &Default::default())
+                .events;
+
+            assert!(events.iter().any(answered), "got {events:?}");
+            assert!(
+                !events
+                    .iter()
+                    .any(|e| matches!(e, Event::Invoke { .. } | Event::RegistrationResult { .. })),
+                "the answer is not left raw or mistaken for a registration: {events:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn hiding_a_host_answers_nobody_but_the_controllers() {
+        let mut eng = registry_server();
+        joined(&mut eng, "game", DeviceType::Flash);
+        joined(&mut eng, "phone", DeviceType::Android);
+
+        let mut game = Engine::new();
+        game.init_local_device(DeviceCore::new(
+            "game".to_string(),
+            "Game".to_string(),
+            DeviceType::Flash,
+        ));
+        game.push_registry_update(crate::engine::device_registry::DeviceRecord::new(
+            DeviceCore::new(
+                "reg".to_string(),
+                "Registry".to_string(),
+                DeviceType::Server,
+            ),
+            None,
+        ));
+        let hide = game
+            .make_message_invoke(
+                "reg",
+                crate::engine::methods::REGISTRY_SET_VISIBLE,
+                Some("void"),
+                vec![
+                    crate::codec::messages::bm_encoding::Value::Bool(false),
+                    crate::codec::messages::bm_encoding::Value::Bool(true),
+                ],
+            )
+            .remove(0)
+            .message()
+            .to_vec();
+
+        let told: Vec<String> = eng
+            .process_incoming(&hide, &Default::default())
+            .outgoings
+            .into_iter()
+            .map(|o| o.target_device_id)
+            .collect();
+
+        assert!(eng.server_policy.hidden_hosts.contains("game"));
+        assert_eq!(told, vec!["phone".to_string()]);
+    }
+
+    #[test]
     fn a_departing_host_is_announced_to_controllers_only() {
         let mut eng = registry_server();
         joined(&mut eng, "game", DeviceType::Unity);

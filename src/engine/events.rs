@@ -110,6 +110,12 @@ pub enum Event {
     RegistrationResult {
         success: bool,
     },
+    HostInfoUpdateResult {
+        success: bool,
+    },
+    UnregistrationResult {
+        success: bool,
+    },
     RegistrationPending {
         info: BMRegistryInfo,
         domain: Option<String>,
@@ -263,6 +269,7 @@ pub struct ControlConfig {
 }
 
 crosses_as_its_code! {
+    #[non_exhaustive]
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Sensor {
         Touch = 0,

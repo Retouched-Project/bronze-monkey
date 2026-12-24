@@ -487,6 +487,38 @@ impl Engine {
         )
     }
 
+    pub fn make_registry_update(
+        &mut self,
+        target: &str,
+        info: BMRegistryInfo,
+        return_method: Option<&str>,
+    ) -> Vec<Outgoing> {
+        let return_method = Self::return_method_or(return_method, methods::DEFAULT_RETURN_UPDATE);
+        self.bind_continuation(return_method, Self::rpc_on_update_reply);
+        self.make_message_invoke(
+            target,
+            methods::REGISTRY_UPDATE,
+            Some(return_method),
+            vec![Value::Object(Object::BMRegistryInfo(info))],
+        )
+    }
+
+    pub fn make_registry_remove(
+        &mut self,
+        target: &str,
+        return_method: Option<&str>,
+    ) -> Vec<Outgoing> {
+        let return_method = Self::return_method_or(return_method, methods::DEFAULT_RETURN_REMOVE);
+        self.bind_continuation(return_method, Self::rpc_on_remove_reply);
+        let device_id = self.local_device_id();
+        self.make_message_invoke(
+            target,
+            methods::REGISTRY_REMOVE,
+            Some(return_method),
+            vec![Value::String(device_id)],
+        )
+    }
+
     pub fn make_registry_relay(
         &mut self,
         target: &str,

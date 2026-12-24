@@ -108,30 +108,11 @@ impl Engine {
                 target,
                 info,
                 return_method,
-            } => self.make_message_invoke(
-                &target,
-                methods::REGISTRY_UPDATE,
-                Some(Self::return_method_or(
-                    return_method.as_deref(),
-                    methods::DEFAULT_RETURN_UPDATE,
-                )),
-                vec![Value::Object(Object::BMRegistryInfo(info))],
-            ),
+            } => self.make_registry_update(&target, info, return_method.as_deref()),
             Command::Unregister {
                 target,
                 return_method,
-            } => {
-                let device_id = self.local_device_id();
-                self.make_message_invoke(
-                    &target,
-                    methods::REGISTRY_REMOVE,
-                    Some(Self::return_method_or(
-                        return_method.as_deref(),
-                        methods::DEFAULT_RETURN_REMOVE,
-                    )),
-                    vec![Value::String(device_id)],
-                )
-            }
+            } => self.make_registry_remove(&target, return_method.as_deref()),
             Command::SetHostVisible {
                 target,
                 visible,

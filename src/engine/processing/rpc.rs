@@ -124,18 +124,20 @@ impl Engine {
     }
 
     pub(crate) fn rpc_on_register_reply(ctx: &mut RpcContext) {
-        let RpcContext {
-            engine, inv, out, ..
-        } = ctx;
-        let success = inv.params.iter().find_map(|p| {
-            if let Value::Bool(b) = engine.unwrap_value(p) {
-                Some(*b)
-            } else {
-                None
-            }
-        });
-        if let Some(success) = success {
-            out.events.push(Event::RegistrationResult { success });
+        if let Some(success) = ctx.reply_success() {
+            ctx.push_event(Event::RegistrationResult { success });
+        }
+    }
+
+    pub(crate) fn rpc_on_update_reply(ctx: &mut RpcContext) {
+        if let Some(success) = ctx.reply_success() {
+            ctx.push_event(Event::HostInfoUpdateResult { success });
+        }
+    }
+
+    pub(crate) fn rpc_on_remove_reply(ctx: &mut RpcContext) {
+        if let Some(success) = ctx.reply_success() {
+            ctx.push_event(Event::UnregistrationResult { success });
         }
     }
 
@@ -513,6 +515,7 @@ impl Engine {
         out.events.push(Event::PeerGone { device_id });
     }
 
+    /// Changing visibility results nothing, so nothing returns to the caller
     pub(crate) fn rpc_registry_set_visible(ctx: &mut RpcContext) {
         let sender_id = ctx.sender_id;
         let RpcContext {
@@ -565,15 +568,6 @@ impl Engine {
                     vec![info_val.clone()],
                 ));
             }
-        }
-
-        if let Some(reply) = Self::reply_method(inv.return_method.as_deref()) {
-            out.outgoings.extend(engine.make_message_invoke(
-                target_id,
-                reply,
-                None,
-                vec![Value::Bool(true)],
-            ));
         }
     }
 
@@ -751,5 +745,17 @@ impl Engine {
             Value::String(s) => Some(s.clone()),
             _ => None,
         }
+    }
+}
+
+impl RpcContext<'_> {
+    fn reply_success(&self) -> Option<bool> {
+        self.inv
+            .params
+            .iter()
+            .find_map(|p| match self.engine.unwrap_value(p) {
+                Value::Bool(b) => Some(*b),
+                _ => None,
+            })
     }
 }
