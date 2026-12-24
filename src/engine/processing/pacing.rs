@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 ddavef/KinteLiX bronze-monkey
 //
 //! When a sensor reading is allowed onto the wire.

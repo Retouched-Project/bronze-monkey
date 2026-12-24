@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 ddavef/KinteLiX bronze-monkey
 
 //! Server-role policy: registry RPC handlers, approve/deny/drop, viewer broadcast.

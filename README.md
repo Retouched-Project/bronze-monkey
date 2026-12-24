@@ -16,8 +16,18 @@ API stability not guaranteed.
 
 ## License
 
-This project is licensed under the MIT License.  
+This project is licensed under the Mozilla Public License 2.0.  
 See the [LICENSE](LICENSE) file for details.
+
+A game or app under any license, closed source included, can use the library.
+Changes to the library's own files stay under the MPL and must be shared when
+you distribute them.
+
+This notice applies to every source file in this repository:
+
+> This Source Code Form is subject to the terms of the Mozilla Public License,
+> v. 2.0. If a copy of the MPL was not distributed with this file, You can
+> obtain one at https://mozilla.org/MPL/2.0/.
 
 Images in this repository are licensed under the Creative Commons Attribution 4.0 International License.  
 See the [LICENSE-IMAGES.md](LICENSE-IMAGES.md) file for details.
