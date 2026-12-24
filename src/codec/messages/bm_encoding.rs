@@ -7,6 +7,7 @@ use crate::codec::object::Object;
 
 use serde::{Deserialize, Serialize};
 
+#[non_exhaustive]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Value {
     String(String),

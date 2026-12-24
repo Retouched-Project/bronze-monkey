@@ -4,6 +4,7 @@
 use crate::types::coded::crosses_as_its_code;
 
 crosses_as_its_code! {
+    #[non_exhaustive]
     #[derive(Debug, Copy, Clone, Eq, PartialEq, Default)]
     pub enum DeviceType {
         #[default]

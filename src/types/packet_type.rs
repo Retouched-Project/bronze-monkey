@@ -4,6 +4,7 @@
 use crate::types::coded::crosses_as_its_code;
 
 crosses_as_its_code! {
+    #[non_exhaustive]
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
     pub enum PacketType {
         #[default]

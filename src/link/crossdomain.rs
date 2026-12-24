@@ -36,6 +36,7 @@ pub fn is_policy_request(bytes: &[u8]) -> bool {
 }
 
 /// What a [`Sniffer`] made of the bytes it was given.
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum Sniff {

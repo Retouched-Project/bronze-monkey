@@ -21,6 +21,7 @@ use crate::devices::bm_address::BMAddress;
 
 use serde::{Deserialize, Serialize};
 
+#[non_exhaustive]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Object {
     BMArray(BMArray),
