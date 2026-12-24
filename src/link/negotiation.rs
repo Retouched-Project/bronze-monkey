@@ -43,6 +43,7 @@ pub enum HandshakeOutcome {
         current: BMVersion,
         minimum: BMVersion,
         check: VersionCheck,
+        #[serde(with = "serde_bytes")]
         reply: Option<Vec<u8>>,
     },
 }
