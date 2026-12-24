@@ -1,4 +1,6 @@
 language = "C"
+header = """/* SPDX-License-Identifier: MPL-2.0 */
+/* Copyright (C) 2026 ddavef/KinteLiX bronze-monkey */"""
 pragma_once = true
 cpp_compat = true
 include_guard = "BRONZE_MONKEY_H"

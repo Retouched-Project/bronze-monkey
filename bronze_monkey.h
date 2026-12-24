@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* Copyright (C) 2026 ddavef/KinteLiX bronze-monkey */
+
 #ifndef BRONZE_MONKEY_H
 #define BRONZE_MONKEY_H
 
