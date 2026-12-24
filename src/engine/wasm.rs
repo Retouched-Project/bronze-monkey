@@ -4,11 +4,9 @@
 use crate::config::EngineConfig;
 use crate::controls::assembler::SchemeAssembler;
 use crate::controls::parser::BMApplicationSchemeParser;
-use crate::devices::bm_address::BMAddress;
 use crate::devices::device_core::DeviceCore;
 use crate::engine::events::{Arrival, Command};
 use crate::logging::LogLevel;
-use crate::types::device_type::DeviceType;
 use console_error_panic_hook;
 use js_sys;
 use prost::Message;
@@ -40,6 +38,12 @@ pub fn parse_control_scheme_xml(xml_data: &str) -> Result<Vec<u8>, JsError> {
 #[wasm_bindgen]
 pub struct SchemeAssemblerWasm {
     inner: SchemeAssembler,
+}
+
+impl Default for SchemeAssemblerWasm {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 #[wasm_bindgen]
@@ -116,6 +120,12 @@ pub struct BmEngineWasm {
     inner: crate::engine::processing::Engine,
 }
 
+impl Default for BmEngineWasm {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[wasm_bindgen]
 impl BmEngineWasm {
     #[wasm_bindgen(constructor)]
@@ -125,23 +135,10 @@ impl BmEngineWasm {
         }
     }
 
-    pub fn init_local_device(
-        &mut self,
-        id: &str,
-        name: &str,
-        #[wasm_bindgen(unchecked_param_type = "DeviceType")] device_type: i32,
-        address: &str,
-        unreliable_port: i32,
-        reliable_port: i32,
-    ) -> Result<(), JsError> {
-        let dt = DeviceType::from_code(device_type)?;
-        let mut core = DeviceCore::new(id.to_string(), name.to_string(), dt);
-        core.address = Some(BMAddress {
-            address: address.to_string(),
-            unreliable_port,
-            reliable_port,
-        });
-        self.inner.init_local_device(core);
+    pub fn init_local_device(&mut self, device: JsValue) -> Result<(), JsError> {
+        let device: DeviceCore =
+            serde_wasm_bindgen::from_value(device).map_err(|e| JsError::new(&e.to_string()))?;
+        self.inner.init_local_device(device);
         Ok(())
     }
 
@@ -161,59 +158,7 @@ impl BmEngineWasm {
     }
 
     pub fn get_registry(&self) -> Result<JsValue, JsError> {
-        let records = self.inner.registry().snapshot();
-        let array = js_sys::Array::new();
-        for record in records {
-            let obj = js_sys::Object::new();
-            js_sys::Reflect::set(
-                &obj,
-                &"deviceId".into(),
-                &record.core.device_id.clone().into(),
-            )
-            .unwrap();
-            js_sys::Reflect::set(
-                &obj,
-                &"deviceName".into(),
-                &record.core.device_name.clone().into(),
-            )
-            .unwrap();
-            js_sys::Reflect::set(
-                &obj,
-                &"deviceType".into(),
-                &record.core.device_type.name().into(),
-            )
-            .unwrap();
-            if let Some(addr) = &record.core.address {
-                let addr_obj = js_sys::Object::new();
-                js_sys::Reflect::set(&addr_obj, &"address".into(), &addr.address.clone().into())
-                    .unwrap();
-                js_sys::Reflect::set(
-                    &addr_obj,
-                    &"reliable_port".into(),
-                    &addr.reliable_port.into(),
-                )
-                .unwrap();
-                js_sys::Reflect::set(
-                    &addr_obj,
-                    &"unreliable_port".into(),
-                    &addr.unreliable_port.into(),
-                )
-                .unwrap();
-                js_sys::Reflect::set(&obj, &"address".into(), &addr_obj).unwrap();
-            }
-            if let Some(info) = &record.info {
-                js_sys::Reflect::set(&obj, &"slotId".into(), &info.slot_id.into()).unwrap();
-                js_sys::Reflect::set(&obj, &"appId".into(), &info.app_id.clone().into()).unwrap();
-                if let Some(cp) = info.current_players {
-                    js_sys::Reflect::set(&obj, &"currentPlayers".into(), &cp.into()).unwrap();
-                }
-                if let Some(mp) = info.max_players {
-                    js_sys::Reflect::set(&obj, &"maxPlayers".into(), &mp.into()).unwrap();
-                }
-            }
-            array.push(&obj);
-        }
-        Ok(array.into())
+        to_js(&self.inner.registry().snapshot())
     }
 
     /// `arrival` is whatever the transport knows about where the bytes came
