@@ -138,7 +138,7 @@ impl Engine {
         }
 
         // A registry tells the controllers that could see this host.
-        if info.device.device_type.is_game() && self.roles.server {
+        if info.device.device_type.is_game() && self.roles.server() {
             let info_val = Value::Object(Object::BMRegistryInfo(info));
             let viewer_ids: Vec<String> = self
                 .state
@@ -172,12 +172,12 @@ mod tests {
     use crate::types::device_type::DeviceType;
 
     fn registry_server() -> Engine {
-        let mut eng = Engine::new();
-        eng.init_local_device(DeviceCore::new(
+        let mut eng = Engine::new(DeviceCore::new(
             "reg".to_string(),
             "Registry".to_string(),
             DeviceType::Server,
-        ));
+        ))
+        .unwrap();
         eng.configure(EngineConfig {
             server: true,
             ..Default::default()
@@ -203,14 +203,13 @@ mod tests {
     /// or it waits at the first step of the session forever.
     #[test]
     fn a_game_acks_a_controller_that_comes_back() {
-        let mut game = Engine::new();
-        game.init_local_device(DeviceCore::new(
+        let mut game = Engine::new(DeviceCore::new(
             "game".to_string(),
             "Game".to_string(),
             DeviceType::Unity,
-        ));
+        ))
+        .unwrap();
         game.configure(EngineConfig {
-            endpoint: Some(crate::policy::EndpointMode::Game),
             opens_sessions: false,
             ..Default::default()
         })
@@ -295,12 +294,12 @@ mod tests {
     }
 
     fn register_from(id: &str) -> Vec<u8> {
-        let mut eng = Engine::new();
-        eng.init_local_device(DeviceCore::new(
+        let mut eng = Engine::new(DeviceCore::new(
             id.to_string(),
             id.to_string(),
             DeviceType::Android,
-        ));
+        ))
+        .unwrap();
         eng.push_registry_update(crate::engine::device_registry::DeviceRecord::new(
             DeviceCore::new(
                 "reg".to_string(),
@@ -457,12 +456,12 @@ mod tests {
 
     /// A ping, as a controller sends one.
     fn ping_from(peer: &str) -> Vec<u8> {
-        let mut eng = Engine::new();
-        eng.init_local_device(DeviceCore::new(
+        let mut eng = Engine::new(DeviceCore::new(
             peer.to_string(),
             "Phone".to_string(),
             DeviceType::Android,
-        ));
+        ))
+        .unwrap();
         eng.push_registry_update(crate::engine::device_registry::DeviceRecord::new(
             DeviceCore::new("game".to_string(), "Game".to_string(), DeviceType::Unity),
             None,
@@ -505,14 +504,13 @@ mod tests {
             let mut eng = registry_server();
             joined(&mut eng, "game", DeviceType::Unity);
 
-            let mut game = Engine::new();
-            game.init_local_device(DeviceCore::new(
+            let mut game = Engine::new(DeviceCore::new(
                 "game".to_string(),
                 "Game".to_string(),
                 DeviceType::Unity,
-            ));
+            ))
+            .unwrap();
             game.configure(EngineConfig {
-                endpoint: Some(crate::policy::EndpointMode::Game),
                 opens_sessions: false,
                 ..Default::default()
             })
@@ -553,12 +551,12 @@ mod tests {
         joined(&mut eng, "game", DeviceType::Flash);
         joined(&mut eng, "phone", DeviceType::Android);
 
-        let mut game = Engine::new();
-        game.init_local_device(DeviceCore::new(
+        let mut game = Engine::new(DeviceCore::new(
             "game".to_string(),
             "Game".to_string(),
             DeviceType::Flash,
-        ));
+        ))
+        .unwrap();
         game.push_registry_update(crate::engine::device_registry::DeviceRecord::new(
             DeviceCore::new(
                 "reg".to_string(),

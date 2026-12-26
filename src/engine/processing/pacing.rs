@@ -162,18 +162,16 @@ mod tests {
     use crate::devices::device_core::DeviceCore;
     use crate::engine::device_registry::DeviceRecord;
     use crate::engine::events::{Command, ProcessOutput};
-    use crate::policy::EndpointMode;
     use crate::types::device_type::DeviceType;
 
     fn controller() -> Engine {
-        let mut eng = Engine::new();
-        eng.init_local_device(DeviceCore::new(
+        let mut eng = Engine::new(DeviceCore::new(
             "phone".to_string(),
             "Phone".to_string(),
             DeviceType::Android,
-        ));
+        ))
+        .unwrap();
         eng.configure(EngineConfig {
-            endpoint: Some(EndpointMode::Controller),
             opens_sessions: false,
             ..Default::default()
         })

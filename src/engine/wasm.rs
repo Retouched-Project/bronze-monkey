@@ -120,26 +120,15 @@ pub struct BmEngineWasm {
     inner: crate::engine::processing::Engine,
 }
 
-impl Default for BmEngineWasm {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 #[wasm_bindgen]
 impl BmEngineWasm {
     #[wasm_bindgen(constructor)]
-    pub fn new() -> Self {
-        Self {
-            inner: crate::engine::processing::Engine::new(),
-        }
-    }
-
-    pub fn init_local_device(&mut self, device: JsValue) -> Result<(), JsError> {
+    pub fn new(device: JsValue) -> Result<BmEngineWasm, JsError> {
         let device: DeviceCore =
             serde_wasm_bindgen::from_value(device).map_err(|e| JsError::new(&e.to_string()))?;
-        self.inner.init_local_device(device);
-        Ok(())
+        let inner = crate::engine::processing::Engine::new(device)
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(Self { inner })
     }
 
     /// Everything this engine is told about itself, all at once.

@@ -21,6 +21,7 @@ use crate::engine::events::{Event, ProcessOutput};
 use crate::engine::state::EngineState;
 use crate::policy::{ActiveRoles, ControllerPolicy, GamePolicy, ServerPolicy, SessionInputs};
 use crate::types::channel_type::ChannelType;
+use crate::types::device_type::DeviceType;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
@@ -77,18 +78,28 @@ pub struct Engine {
     pub controller_policy: ControllerPolicy,
 }
 
-impl Default for Engine {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl Engine {
-    pub fn new() -> Self {
+    /// An engine for one device, which does what that device's type does: a
+    /// game hosts, a controller drives, a server serves.
+    ///
+    /// The device needs an id and a type other than `Any`. Where no other type
+    /// fits, a game is `Native` and a controller is `Palm`.
+    pub fn new(device: DeviceCore) -> Result<Self, ConfigError> {
         crate::log_library_loaded();
-        Self {
-            state: EngineState::new(),
-            roles: ActiveRoles::default(),
+        if device.device_id.is_empty() {
+            return Err(ConfigError::DeviceIdRequired);
+        }
+        if device.device_type == DeviceType::Any {
+            return Err(ConfigError::DeviceTypeRequired);
+        }
+        log::info!(
+            "engine for {} type={:?}",
+            device.device_name,
+            device.device_type
+        );
+        Ok(Self {
+            roles: ActiveRoles::of(device.device_type, false),
+            state: EngineState::new(device),
             datagrams: false,
             input_paths: HashMap::new(),
             clock_ms: None,
@@ -101,16 +112,11 @@ impl Engine {
             server_policy: ServerPolicy::new(),
             game_policy: GamePolicy::new(),
             controller_policy: ControllerPolicy::new(),
-        }
+        })
     }
 
-    pub fn init_local_device(&mut self, core: DeviceCore) {
-        log::info!(
-            "local device set: {} type={:?}",
-            core.device_name,
-            core.device_type
-        );
-        self.state.init_local_device(core);
+    pub fn local_device(&self) -> &DeviceCore {
+        self.state.local_device()
     }
 
     pub fn roles(&self) -> ActiveRoles {
@@ -124,18 +130,15 @@ impl Engine {
     /// Everything this engine is told about itself. Pass the whole of it
     /// whenever any of it changes; roles move, and a screen can be learned late.
     pub fn configure(&mut self, config: EngineConfig) -> Result<(), ConfigError> {
-        config.check()?;
+        let roles = ActiveRoles::of(self.state.local_device.device_type, config.server);
+        config.check(roles)?;
         log::info!(
-            "configure server={} endpoint={:?} opens_sessions={} datagrams={}",
-            config.server,
-            config.endpoint,
+            "configure {:?} opens_sessions={} datagrams={}",
+            roles,
             config.opens_sessions,
             config.datagrams
         );
-        self.roles = ActiveRoles {
-            server: config.server,
-            endpoint: config.endpoint,
-        };
+        self.roles = roles;
         self.datagrams = config.datagrams;
         self.max_chunk_bytes = config.max_chunk_bytes as usize;
         self.server_policy.auto_approve_registration = config.approves_registrations;
@@ -152,7 +155,7 @@ impl Engine {
         if let Some(handler) = self.bound_continuations.get(method) {
             return Some(*handler);
         }
-        if self.roles.server
+        if self.roles.server()
             && let Some(handler) = ServerPolicy::claims(method)
         {
             return Some(handler);
@@ -202,11 +205,7 @@ impl Engine {
     }
 
     fn local_device_id(&self) -> String {
-        self.state
-            .local_device
-            .as_ref()
-            .map(|d| d.device_id.clone())
-            .unwrap_or_default()
+        self.state.local_device.device_id.clone()
     }
 
     pub fn registry(&self) -> &DeviceRegistry {
@@ -280,5 +279,81 @@ impl Engine {
             _ => None,
         };
         requested.unwrap_or_else(|| Self::default_reliability_for_channel(channel))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::methods;
+
+    fn device(kind: DeviceType) -> DeviceCore {
+        DeviceCore::new("me".to_string(), "Me".to_string(), kind)
+    }
+
+    fn serving(eng: &Engine) -> bool {
+        eng.roles().server() && eng.resolve_named(methods::REGISTRY_REGISTER).is_some()
+    }
+
+    #[test]
+    fn a_device_with_no_type_yet_gets_no_engine() {
+        assert_eq!(
+            Engine::new(device(DeviceType::Any)).err(),
+            Some(ConfigError::DeviceTypeRequired)
+        );
+    }
+
+    #[test]
+    fn a_device_with_no_id_gets_no_engine() {
+        let nameless = DeviceCore::new(String::new(), "Me".to_string(), DeviceType::Unity);
+        assert_eq!(
+            Engine::new(nameless).err(),
+            Some(ConfigError::DeviceIdRequired)
+        );
+    }
+
+    #[test]
+    fn the_types_for_anything_else_still_pick_a_side() {
+        let game = Engine::new(device(DeviceType::Native)).unwrap();
+        assert!(game.roles().game());
+
+        let controller = Engine::new(device(DeviceType::Palm)).unwrap();
+        assert!(controller.roles().controller());
+    }
+
+    #[test]
+    fn a_server_device_serves_whatever_the_switch_says() {
+        let mut eng = Engine::new(device(DeviceType::Server)).unwrap();
+        assert!(serving(&eng), "a server serves before it is configured");
+
+        eng.configure(EngineConfig {
+            server: false,
+            ..Default::default()
+        })
+        .unwrap();
+        assert!(serving(&eng), "and the switch cannot turn it off");
+    }
+
+    #[test]
+    fn a_controller_serves_only_once_told_and_stays_a_controller() {
+        let mut eng = Engine::new(device(DeviceType::Android)).unwrap();
+        assert!(eng.roles().controller());
+        assert!(!serving(&eng));
+
+        eng.configure(EngineConfig {
+            server: true,
+            opens_sessions: false,
+            ..Default::default()
+        })
+        .unwrap();
+        assert!(serving(&eng));
+        assert!(eng.roles().controller() && !eng.roles().game());
+
+        eng.configure(EngineConfig {
+            opens_sessions: false,
+            ..Default::default()
+        })
+        .unwrap();
+        assert!(!serving(&eng), "a server switched off stops serving");
     }
 }

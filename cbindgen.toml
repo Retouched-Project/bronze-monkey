@@ -19,7 +19,6 @@ prefix = ""
 include = [
     "DeviceType",
     "PacketType",
-    "EndpointMode",
     "TouchState",
     "ControlMode",
     "ChannelType",

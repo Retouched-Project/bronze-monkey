@@ -3,15 +3,15 @@
 //
 //! Engine configuration
 //!
-//! Everything a caller tells the engine about itself, in one place. State the
-//! engine keeps for itself, or learns from a peer, is not here and is not the
-//! caller's to set.
+//! Everything a caller tells the engine about itself beyond its own device,
+//! which the engine is created with. State the engine keeps for itself, or
+//! learns from a peer, is not here and is not the caller's to set.
 //!
 //! The whole of it should be passed whenever any of it changes.
-//! Roles are included because they move: an app that gains a built in server
+//! Serving is included because it moves: an app that gains a built in server
 //! says so the same way it says anything else.
 
-use crate::policy::EndpointMode;
+use crate::policy::ActiveRoles;
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_MAX_CHUNK_BYTES: u32 = 65535;
@@ -22,8 +22,9 @@ const MAX_CHUNK_CEILING: usize = PEER_READ_BUFFER - 8192;
 #[serde(default)]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all = "camelCase"))]
 pub struct EngineConfig {
+    /// This can be used for games or controllers with a built-in server.
+    /// A server device must always serve, no matter what.
     pub server: bool,
-    pub endpoint: Option<EndpointMode>,
 
     /// Whether the engine opens game sessions itself once a game acknowledges
     /// the connection. Needs a screen, since it asks for a control scheme.
@@ -48,7 +49,6 @@ impl Default for EngineConfig {
     fn default() -> Self {
         Self {
             server: false,
-            endpoint: None,
             opens_sessions: true,
             gyroscope: false,
             orientation: false,
@@ -73,11 +73,8 @@ impl EngineConfig {
         }
     }
 
-    pub(crate) fn check(&self) -> Result<(), ConfigError> {
-        if self.endpoint == Some(EndpointMode::Controller)
-            && self.opens_sessions
-            && self.viewport().is_none()
-        {
+    pub(crate) fn check(&self, roles: ActiveRoles) -> Result<(), ConfigError> {
+        if roles.controller() && self.opens_sessions && self.viewport().is_none() {
             return Err(ConfigError::ScreenRequired);
         }
         if self.max_chunk_bytes == 0 || self.max_chunk_bytes as usize > MAX_CHUNK_CEILING {
@@ -90,6 +87,8 @@ impl EngineConfig {
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfigError {
+    DeviceIdRequired,
+    DeviceTypeRequired,
     ScreenRequired,
     ChunkSize,
 }
@@ -97,6 +96,15 @@ pub enum ConfigError {
 impl std::fmt::Display for ConfigError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            ConfigError::DeviceIdRequired => write!(
+                f,
+                "an engine's own device needs an id, since every peer knows it by that"
+            ),
+            ConfigError::DeviceTypeRequired => write!(
+                f,
+                "an engine's own device needs a type, since the type decides what the engine \
+                 does; where no other fits, a game is Native and a controller is Palm"
+            ),
             ConfigError::ScreenRequired => write!(
                 f,
                 "a controller that opens its own sessions needs a screen to ask for a scheme for"
@@ -114,6 +122,7 @@ impl std::error::Error for ConfigError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::device_type::DeviceType;
 
     #[test]
     fn a_screen_is_read_upright_either_way_round() {
@@ -133,21 +142,25 @@ mod tests {
     #[test]
     fn a_controller_opening_its_own_sessions_needs_a_screen() {
         let config = EngineConfig {
-            endpoint: Some(EndpointMode::Controller),
             opens_sessions: true,
             ..Default::default()
         };
-        assert_eq!(config.check(), Err(ConfigError::ScreenRequired));
+        assert_eq!(
+            config.check(ActiveRoles::of(DeviceType::Android, false)),
+            Err(ConfigError::ScreenRequired)
+        );
     }
 
     #[test]
     fn a_controller_opening_its_own_needs_nothing_else() {
         let config = EngineConfig {
-            endpoint: Some(EndpointMode::Controller),
             opens_sessions: false,
             ..Default::default()
         };
-        assert_eq!(config.check(), Ok(()));
+        assert_eq!(
+            config.check(ActiveRoles::of(DeviceType::Android, false)),
+            Ok(())
+        );
     }
 
     #[test]
@@ -156,6 +169,9 @@ mod tests {
             server: true,
             ..Default::default()
         };
-        assert_eq!(config.check(), Ok(()));
+        assert_eq!(
+            config.check(ActiveRoles::of(DeviceType::Server, true)),
+            Ok(())
+        );
     }
 }

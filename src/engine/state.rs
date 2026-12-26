@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 pub struct EngineState {
     pub(crate) registry: DeviceRegistry,
     pub(crate) seq_by_channel: HashMap<ChannelType, i32>,
-    pub(crate) local_device: Option<DeviceCore>,
+    pub(crate) local_device: DeviceCore,
     pub(crate) local_info: Option<BMRegistryInfo>,
     pub(crate) chunk_buffers: HashMap<String, Vec<u8>>,
     pub(crate) invoke_counter: i32,
@@ -20,18 +20,12 @@ pub struct EngineState {
     pub(crate) peers_answered: HashSet<String>,
 }
 
-impl Default for EngineState {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl EngineState {
-    pub fn new() -> Self {
+    pub fn new(local_device: DeviceCore) -> Self {
         Self {
             registry: DeviceRegistry::default(),
             seq_by_channel: HashMap::new(),
-            local_device: None,
+            local_device,
             local_info: None,
             chunk_buffers: HashMap::new(),
             invoke_counter: 1,
@@ -49,16 +43,12 @@ impl EngineState {
         &mut self.registry
     }
 
-    pub fn local_device(&self) -> Option<&DeviceCore> {
-        self.local_device.as_ref()
+    pub fn local_device(&self) -> &DeviceCore {
+        &self.local_device
     }
 
     pub(crate) fn registry_info_of(&self, device_id: &str) -> Option<BMRegistryInfo> {
         self.registry.get(device_id)?.info.clone()
-    }
-
-    pub fn init_local_device(&mut self, core: DeviceCore) {
-        self.local_device = Some(core);
     }
 
     pub(crate) fn next_sequence(&mut self, channel: ChannelType) -> i32 {
@@ -144,7 +134,7 @@ mod tests {
 
     #[test]
     fn slots_keep_being_handed_out_past_the_fifteen_that_have_colours() {
-        let mut state = EngineState::new();
+        let mut state = EngineState::new(own());
         let handed: Vec<i16> = (0..40).map(|_| state.allocate_slot().unwrap()).collect();
 
         assert_eq!(handed, (1..=40).collect::<Vec<i16>>());
@@ -152,7 +142,7 @@ mod tests {
 
     #[test]
     fn an_allocated_slot_is_never_zero_or_negative_however_many_are_taken() {
-        let mut state = EngineState::new();
+        let mut state = EngineState::new(own());
         state.used_slots = (1..i16::MAX).collect();
 
         assert_eq!(state.allocate_slot(), Some(i16::MAX));
@@ -165,13 +155,17 @@ mod tests {
 
     #[test]
     fn a_released_slot_is_handed_out_again() {
-        let mut state = EngineState::new();
+        let mut state = EngineState::new(own());
         for _ in 0..5 {
             state.allocate_slot().unwrap();
         }
         state.used_slots.remove(&3);
 
         assert_eq!(state.allocate_slot(), Some(3));
+    }
+
+    fn own() -> DeviceCore {
+        DeviceCore::new("me".to_string(), "Me".to_string(), DeviceType::Server)
     }
 
     fn registered(id: &str, kind: DeviceType) -> DeviceRecord {
@@ -193,7 +187,7 @@ mod tests {
 
     #[test]
     fn a_list_carries_hosts_and_leaves_controllers_out() {
-        let mut state = EngineState::new();
+        let mut state = EngineState::new(own());
         state
             .registry
             .upsert(registered("flash", DeviceType::Flash));
@@ -216,7 +210,7 @@ mod tests {
 
     #[test]
     fn a_hidden_host_is_left_out() {
-        let mut state = EngineState::new();
+        let mut state = EngineState::new(own());
         state
             .registry
             .upsert(registered("shown", DeviceType::Unity));

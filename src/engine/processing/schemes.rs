@@ -688,14 +688,13 @@ mod tests {
     }
 
     fn game_with(scheme: Option<&[u8]>) -> Engine {
-        let mut game = Engine::new();
-        game.init_local_device(DeviceCore::new(
+        let mut game = Engine::new(DeviceCore::new(
             "game".to_string(),
             "Game".to_string(),
             DeviceType::Unity,
-        ));
+        ))
+        .unwrap();
         game.configure(EngineConfig {
-            endpoint: Some(crate::policy::EndpointMode::Game),
             opens_sessions: false,
             ..Default::default()
         })
@@ -728,12 +727,12 @@ mod tests {
 
     /// What a controller puts on the wire when it asks for a layout.
     fn request_from(peer: &str) -> Vec<u8> {
-        let mut phone = Engine::new();
-        phone.init_local_device(DeviceCore::new(
+        let mut phone = Engine::new(DeviceCore::new(
             peer.to_string(),
             "Phone".to_string(),
             DeviceType::Android,
-        ));
+        ))
+        .unwrap();
         phone.push_registry_update(DeviceRecord::new(
             DeviceCore::new("game".to_string(), "Game".to_string(), DeviceType::Unity),
             None,
@@ -862,14 +861,13 @@ mod tests {
         );
 
         let count = |chunk_bytes: u32| {
-            let mut game = Engine::new();
-            game.init_local_device(DeviceCore::new(
+            let mut game = Engine::new(DeviceCore::new(
                 "game".to_string(),
                 "Game".to_string(),
                 DeviceType::Unity,
-            ));
+            ))
+            .unwrap();
             game.configure(EngineConfig {
-                endpoint: Some(crate::policy::EndpointMode::Game),
                 opens_sessions: false,
                 max_chunk_bytes: chunk_bytes,
                 ..Default::default()
@@ -906,19 +904,18 @@ mod tests {
                     max_chunk_bytes: *n,
                     ..Default::default()
                 }
-                .check()
+                .check(crate::policy::ActiveRoles::of(DeviceType::Unity, false))
                 .is_ok()
             })
             .expect("some size is allowed");
 
-        let mut game = Engine::new();
-        game.init_local_device(DeviceCore::new(
+        let mut game = Engine::new(DeviceCore::new(
             "a-game-with-a-long-identifier".to_string(),
             "A Game With A Long Name".to_string(),
             DeviceType::Unity,
-        ));
+        ))
+        .unwrap();
         game.configure(EngineConfig {
-            endpoint: Some(crate::policy::EndpointMode::Game),
             opens_sessions: false,
             max_chunk_bytes: ceiling,
             ..Default::default()
@@ -976,12 +973,12 @@ mod tests {
 
         // Having introduced itself, it must not ack again when pinged.
         let ping = {
-            let mut phone = Engine::new();
-            phone.init_local_device(DeviceCore::new(
+            let mut phone = Engine::new(DeviceCore::new(
                 "phone".to_string(),
                 "Phone".to_string(),
                 DeviceType::Android,
-            ));
+            ))
+            .unwrap();
             phone.push_registry_update(DeviceRecord::new(
                 DeviceCore::new("game".to_string(), "Game".to_string(), DeviceType::Unity),
                 None,
@@ -999,12 +996,12 @@ mod tests {
     fn a_connect_request_leaves_the_device_addressable() {
         let mut game = game_with(None);
         let request = {
-            let mut server = Engine::new();
-            server.init_local_device(DeviceCore::new(
+            let mut server = Engine::new(DeviceCore::new(
                 "reg".to_string(),
                 "Registry".to_string(),
                 DeviceType::Server,
-            ));
+            ))
+            .unwrap();
             server.push_registry_update(DeviceRecord::new(
                 DeviceCore::new("game".to_string(), "Game".to_string(), DeviceType::Unity),
                 None,
@@ -1049,7 +1046,7 @@ mod tests {
 
     #[test]
     fn a_chunk_size_of_nothing_is_refused() {
-        let mut game = Engine::new();
+        let mut game = game_with(None);
         assert!(
             game.configure(EngineConfig {
                 max_chunk_bytes: 0,

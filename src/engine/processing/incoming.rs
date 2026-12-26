@@ -97,7 +97,7 @@ impl Engine {
     /// A packet header names a device and says nothing about where it is, so a
     /// peer already on record is refreshed in place rather than rebuilt.
     fn note_peer(&mut self, pkt: &BMPacket, arrival: &Arrival) -> Option<Event> {
-        let announce = self.roles.server;
+        let announce = self.roles.server();
         let source = arrival.source.as_deref().filter(|s| !s.is_empty());
 
         if let Some(rec) = self.state.registry.get_mut(&pkt.device_id) {
@@ -348,7 +348,7 @@ impl Engine {
             }
         }
 
-        let seen = self.roles.server.then(|| record.clone());
+        let seen = self.roles.server().then(|| record.clone());
         self.state.registry.upsert(record);
         seen.map(|record| Event::PeerSeen { record })
     }
@@ -361,17 +361,14 @@ mod tests {
     use crate::config::EngineConfig;
     use crate::engine::events::Via;
     use crate::engine::methods;
-    use crate::policy::EndpointMode;
     use crate::types::device_type::DeviceType;
 
     /// A game that will answer with an ack naming the port it listens on.
     fn game_acking(from: &str, unreliable_port: i32) -> Vec<u8> {
-        let mut eng = Engine::new();
         let mut core = DeviceCore::new(from.to_string(), "Game".to_string(), DeviceType::Unity);
         core.address = Some(BMAddress::new("0.0.0.0".to_string(), unreliable_port, 0));
-        eng.init_local_device(core);
+        let mut eng = Engine::new(core).unwrap();
         eng.configure(EngineConfig {
-            endpoint: Some(EndpointMode::Game),
             opens_sessions: false,
             ..Default::default()
         })
@@ -384,14 +381,13 @@ mod tests {
     }
 
     fn controller_knowing(game: &str) -> Engine {
-        let mut eng = Engine::new();
-        eng.init_local_device(DeviceCore::new(
+        let mut eng = Engine::new(DeviceCore::new(
             "me".to_string(),
             "Me".to_string(),
             DeviceType::Android,
-        ));
+        ))
+        .unwrap();
         eng.configure(EngineConfig {
-            endpoint: Some(EndpointMode::Controller),
             opens_sessions: false,
             ..Default::default()
         })
@@ -410,12 +406,12 @@ mod tests {
     /// Any ordinary message from a peer. It names the sender in its header and
     /// carries no address at all.
     fn plain_packet_from(peer: &str) -> Vec<u8> {
-        let mut eng = Engine::new();
-        eng.init_local_device(DeviceCore::new(
+        let mut eng = Engine::new(DeviceCore::new(
             peer.to_string(),
             "Game".to_string(),
             DeviceType::Unity,
-        ));
+        ))
+        .unwrap();
         eng.push_registry_update(DeviceRecord::new(
             DeviceCore::new("me".to_string(), "Me".to_string(), DeviceType::Android),
             None,
@@ -429,12 +425,12 @@ mod tests {
     /// A ping carries a peer's address so the other side can reach it, and one
     /// that came unreliably is asking whether that path works in reverse.
     fn ping_from(peer: &str) -> Vec<u8> {
-        let mut eng = Engine::new();
-        eng.init_local_device(DeviceCore::new(
+        let mut eng = Engine::new(DeviceCore::new(
             peer.to_string(),
             "Game".to_string(),
             DeviceType::Unity,
-        ));
+        ))
+        .unwrap();
         eng.push_registry_update(DeviceRecord::new(
             DeviceCore::new("me".to_string(), "Me".to_string(), DeviceType::Android),
             None,
@@ -446,7 +442,6 @@ mod tests {
     fn an_echo_goes_back_the_way_the_ping_came() {
         let mut eng = controller_knowing("game");
         eng.configure(EngineConfig {
-            endpoint: Some(EndpointMode::Controller),
             opens_sessions: false,
             datagrams: true,
             ..Default::default()
@@ -509,7 +504,7 @@ mod tests {
     fn a_registered_handler_turns_an_invoke_into_a_button() {
         let press = invoke_from("phone", "aButton", methods::BUTTON_DOWN);
 
-        let mut game = peer_of("game", DeviceType::Unity, EndpointMode::Game);
+        let mut game = peer_of("game", DeviceType::Unity);
         game.register_button_handlers(["aButton"]);
         let out = game.process_incoming(&press, &Arrival::default());
         let pressed = out.events.iter().find_map(|e| match e {
@@ -521,7 +516,7 @@ mod tests {
         assert_eq!(pressed, Some(("aButton".to_string(), true)));
 
         // Nothing was registered, so the same invoke is just an invoke.
-        let mut bare = peer_of("game", DeviceType::Unity, EndpointMode::Game);
+        let mut bare = peer_of("game", DeviceType::Unity);
         let out = bare.process_incoming(&press, &Arrival::default());
         assert!(
             !out.events.iter().any(|e| matches!(e, Event::Button { .. })),
@@ -529,7 +524,7 @@ mod tests {
         );
 
         // A controller receiving the same invoke is not a game.
-        let mut phone = peer_of("game", DeviceType::Android, EndpointMode::Controller);
+        let mut phone = peer_of("game", DeviceType::Android);
         phone.register_button_handlers(["aButton"]);
         let out = phone.process_incoming(&press, &Arrival::default());
         assert!(
@@ -538,11 +533,9 @@ mod tests {
         );
     }
 
-    fn peer_of(id: &str, kind: DeviceType, role: EndpointMode) -> Engine {
-        let mut eng = Engine::new();
-        eng.init_local_device(DeviceCore::new(id.to_string(), id.to_string(), kind));
+    fn peer_of(id: &str, kind: DeviceType) -> Engine {
+        let mut eng = Engine::new(DeviceCore::new(id.to_string(), id.to_string(), kind)).unwrap();
         eng.configure(EngineConfig {
-            endpoint: Some(role),
             opens_sessions: false,
             ..Default::default()
         })
@@ -551,12 +544,12 @@ mod tests {
     }
 
     fn invoke_from(peer: &str, method: &str, state: &str) -> Vec<u8> {
-        let mut eng = Engine::new();
-        eng.init_local_device(DeviceCore::new(
+        let mut eng = Engine::new(DeviceCore::new(
             peer.to_string(),
             peer.to_string(),
             DeviceType::Android,
-        ));
+        ))
+        .unwrap();
         eng.push_registry_update(DeviceRecord::new(
             DeviceCore::new("game".to_string(), "Game".to_string(), DeviceType::Unity),
             None,
@@ -654,7 +647,6 @@ mod tests {
     fn controller_opening_sessions(game: &str) -> Engine {
         let mut eng = controller_knowing(game);
         eng.configure(EngineConfig {
-            endpoint: Some(EndpointMode::Controller),
             opens_sessions: true,
             screen_width: 1080,
             screen_height: 2160,

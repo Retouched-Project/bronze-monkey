@@ -816,12 +816,12 @@ mod tests {
     }
 
     fn engine_with_peer(peer: &str) -> Engine {
-        let mut eng = Engine::new();
-        eng.init_local_device(DeviceCore::new(
+        let mut eng = Engine::new(DeviceCore::new(
             "local".to_string(),
             "Local".to_string(),
             DeviceType::Android,
-        ));
+        ))
+        .unwrap();
         eng.push_registry_update(DeviceRecord::new(
             DeviceCore::new(peer.to_string(), "Game".to_string(), DeviceType::Flash),
             None,
@@ -833,6 +833,7 @@ mod tests {
     fn engine_with_datagrams(peer: &str) -> Engine {
         let mut eng = engine_with_peer(peer);
         eng.configure(crate::config::EngineConfig {
+            opens_sessions: false,
             datagrams: true,
             ..Default::default()
         })
@@ -962,6 +963,7 @@ mod tests {
     fn a_peer_with_no_port_still_gets_what_reliability_asked_for() {
         let mut eng = engine_with_peer("game1");
         eng.configure(crate::config::EngineConfig {
+            opens_sessions: false,
             datagrams: true,
             ..Default::default()
         })

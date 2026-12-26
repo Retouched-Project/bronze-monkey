@@ -190,7 +190,13 @@ mod tests {
         let mut decoded = BMPacket::default();
         assert!(deserialize_message(&huge, &mut decoded).is_err());
 
-        let mut engine = crate::engine::processing::Engine::new();
+        let mut engine =
+            crate::engine::processing::Engine::new(crate::devices::device_core::DeviceCore::new(
+                "me".to_string(),
+                "Me".to_string(),
+                DeviceType::Android,
+            ))
+            .unwrap();
         let out = engine.process_incoming(&huge, &crate::engine::events::Arrival::default());
         assert!(
             out.events.is_empty(),

@@ -14,7 +14,6 @@ use crate::engine::events::{Arrival, Command, Sensor, TouchPhase};
 use crate::engine::processing::Engine;
 use crate::link::negotiation::{LinkRole, VersionCheck};
 use crate::logging::LogLevel;
-use crate::policy::EndpointMode;
 use crate::types::channel_type::ChannelType;
 use crate::types::coded::UnknownCode;
 use crate::types::control_mode::ControlMode;
@@ -90,16 +89,13 @@ pub struct BMEnginePy {
 #[pymethods]
 impl BMEnginePy {
     #[new]
-    fn new() -> Self {
-        Self {
-            inner: RwLock::new(Engine::new()),
-        }
-    }
-
-    fn init_local_device(&self, py: Python<'_>, device: Bound<'_, PyAny>) -> PyResult<()> {
+    fn new(device: Bound<'_, PyAny>) -> PyResult<Self> {
         let device: DeviceCore = depythonize(&device)?;
-        write(&self.inner, py)?.init_local_device(device);
-        Ok(())
+        let engine = Engine::new(device)
+            .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))?;
+        Ok(Self {
+            inner: RwLock::new(engine),
+        })
     }
 
     /// Everything this engine is told about itself, all at once.
@@ -395,7 +391,6 @@ fn bronze_monkey_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m,
         DeviceType,
         PacketType,
-        EndpointMode,
         TouchState,
         ControlMode,
         ChannelType,

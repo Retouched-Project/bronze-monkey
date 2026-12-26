@@ -170,7 +170,6 @@ Object = Union[
 
 class EngineConfig(TypedDict, total=False):
     server: bool
-    endpoint: EndpointMode | int | None
     opens_sessions: bool
     gyroscope: bool
     orientation: bool
@@ -310,10 +309,6 @@ class PacketType(IntEnum):
     Echo = 3
     Analysis = 4
     KeepAlive = 5
-
-class EndpointMode(IntEnum):
-    Game = 1
-    Controller = 2
 
 class TouchState(IntEnum):
     Began = 1
@@ -1073,8 +1068,7 @@ Event = Union[
 ]
 
 class BMEnginePy:
-    def __init__(self) -> None: ...
-    def init_local_device(self, device: DeviceCore) -> None: ...
+    def __init__(self, device: DeviceCore) -> None: ...
     def configure(self, config: EngineConfig) -> None: ...
     def pending_registrations(self) -> list[BMRegistryInfo]: ...
     def get_registry(self) -> list[DeviceRecord]: ...

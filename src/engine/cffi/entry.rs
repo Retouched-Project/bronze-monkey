@@ -124,8 +124,23 @@ pub unsafe extern "C" fn bm_generate_app_id(out_ptr: *mut *mut u8, out_len: *mut
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn bm_engine_new() -> *mut Engine {
-    catch_ptr(|| Box::into_raw(Box::new(Engine::new())))
+pub unsafe extern "C" fn bm_engine_new(mp_ptr: *const u8, mp_len: usize) -> *mut Engine {
+    catch_ptr(|| {
+        let device: DeviceCore = match rmp_serde::from_slice(in_slice(mp_ptr, mp_len)) {
+            Ok(d) => d,
+            Err(e) => {
+                crate::set_last_error(e);
+                return std::ptr::null_mut();
+            }
+        };
+        match Engine::new(device) {
+            Ok(engine) => Box::into_raw(Box::new(engine)),
+            Err(e) => {
+                crate::set_last_error(e);
+                std::ptr::null_mut()
+            }
+        }
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -138,28 +153,6 @@ pub unsafe extern "C" fn bm_engine_free(ptr_engine: *mut Engine) {
             drop(Box::from_raw(ptr_engine));
         }
     });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bm_engine_init_local_device(
-    ptr_engine: *mut Engine,
-    mp_ptr: *const u8,
-    mp_len: usize,
-) -> bool {
-    catch_bool(|| {
-        let Some(engine) = engine_mut(ptr_engine) else {
-            return false;
-        };
-        let core: DeviceCore = match rmp_serde::from_slice(in_slice(mp_ptr, mp_len)) {
-            Ok(c) => c,
-            Err(e) => {
-                crate::set_last_error(e);
-                return false;
-            }
-        };
-        engine.init_local_device(core);
-        true
-    })
 }
 
 #[unsafe(no_mangle)]

@@ -119,7 +119,6 @@ mod tests {
     use crate::engine::events::{Sensor, TouchPhase};
     use crate::link::negotiation::{LinkRole, VersionCheck};
     use crate::logging::LogLevel;
-    use crate::policy::EndpointMode;
     use crate::types::channel_type::ChannelType;
     use crate::types::control_mode::ControlMode;
     use crate::types::device_type::DeviceType;
@@ -183,7 +182,6 @@ mod tests {
         check!(
             DeviceType,
             PacketType,
-            EndpointMode,
             TouchState,
             ControlMode,
             ChannelType,
@@ -200,8 +198,8 @@ mod tests {
     fn a_code_is_read_as_the_code_and_never_as_an_index() {
         let bytes = rmp_serde::to_vec(&2).unwrap();
         assert_eq!(
-            rmp_serde::from_slice::<EndpointMode>(&bytes).unwrap(),
-            EndpointMode::Controller
+            rmp_serde::from_slice::<LogLevel>(&bytes).unwrap(),
+            LogLevel::Warn
         );
         let bytes = rmp_serde::to_vec(&1).unwrap();
         assert_eq!(

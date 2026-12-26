@@ -158,22 +158,6 @@ typedef int32_t PacketType;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
-enum EndpointMode
-#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
-  : int32_t
-#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
- {
-    EndpointMode_Game = 1,
-    EndpointMode_Controller = 2,
-};
-#ifndef __cplusplus
-#if __STDC_VERSION__ >= 202311L
-typedef enum EndpointMode EndpointMode;
-#else
-typedef int32_t EndpointMode;
-#endif // __STDC_VERSION__ >= 202311L
-#endif // __cplusplus
-
 enum TouchState
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : int32_t
@@ -410,13 +394,9 @@ bool bm_generate_device_id(uint8_t **out_ptr, uintptr_t *out_len);
 
 bool bm_generate_app_id(uint8_t **out_ptr, uintptr_t *out_len);
 
-struct Engine *bm_engine_new(void);
+struct Engine *bm_engine_new(const uint8_t *mp_ptr, uintptr_t mp_len);
 
 void bm_engine_free(struct Engine *ptr_engine);
-
-bool bm_engine_init_local_device(struct Engine *ptr_engine,
-                                 const uint8_t *mp_ptr,
-                                 uintptr_t mp_len);
 
 bool bm_engine_process_incoming(struct Engine *ptr_engine,
                                 const uint8_t *payload,

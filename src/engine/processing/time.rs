@@ -87,19 +87,17 @@ mod tests {
     use crate::engine::device_registry::DeviceRecord;
     use crate::engine::events::Arrival;
     use crate::engine::protocol::deserialize_message;
-    use crate::policy::EndpointMode;
     use crate::types::device_type::DeviceType;
     use crate::types::packet_type::PacketType;
 
     fn game() -> Engine {
-        let mut eng = Engine::new();
-        eng.init_local_device(DeviceCore::new(
+        let mut eng = Engine::new(DeviceCore::new(
             "game".to_string(),
             "Game".to_string(),
             DeviceType::Unity,
-        ));
+        ))
+        .unwrap();
         eng.configure(EngineConfig {
-            endpoint: Some(EndpointMode::Game),
             opens_sessions: false,
             ..Default::default()
         })
@@ -116,12 +114,12 @@ mod tests {
     }
 
     fn ping_from(controller: &str) -> Vec<u8> {
-        let mut eng = Engine::new();
-        eng.init_local_device(DeviceCore::new(
+        let mut eng = Engine::new(DeviceCore::new(
             controller.to_string(),
             "Phone".to_string(),
             DeviceType::Android,
-        ));
+        ))
+        .unwrap();
         eng.push_registry_update(DeviceRecord::new(
             DeviceCore::new("game".to_string(), "Game".to_string(), DeviceType::Unity),
             None,

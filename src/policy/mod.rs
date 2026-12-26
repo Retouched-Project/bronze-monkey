@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 ddavef/KinteLiX bronze-monkey
 
-use crate::types::coded::crosses_as_its_code;
-use serde::{Deserialize, Serialize};
+use crate::types::device_type::DeviceType;
 
 pub mod controller;
 pub mod game;
@@ -12,52 +11,35 @@ pub use controller::{ControllerPolicy, InputReliability, SessionInputs, Viewport
 pub use game::GamePolicy;
 pub use server::ServerPolicy;
 
-crosses_as_its_code! {
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum EndpointMode {
-        Game = 1,
-        Controller = 2,
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// What an engine does, which its own device's type decides. A game or a
+/// controller can also serve, for a session with no server of its own; a
+/// server device always serves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ActiveRoles {
-    pub server: bool,
-    pub endpoint: Option<EndpointMode>,
+    server: bool,
+    game: bool,
+    controller: bool,
 }
 
 impl ActiveRoles {
-    pub fn none() -> Self {
-        Self::default()
-    }
-
-    pub fn server_only() -> Self {
+    pub(crate) fn of(device_type: DeviceType, serves: bool) -> Self {
         Self {
-            server: true,
-            endpoint: None,
+            server: serves || device_type == DeviceType::Server,
+            game: device_type.is_game(),
+            controller: device_type.is_controller(),
         }
     }
 
-    pub fn game_only() -> Self {
-        Self {
-            server: false,
-            endpoint: Some(EndpointMode::Game),
-        }
-    }
-
-    pub fn controller_only() -> Self {
-        Self {
-            server: false,
-            endpoint: Some(EndpointMode::Controller),
-        }
+    pub fn server(&self) -> bool {
+        self.server
     }
 
     pub fn game(&self) -> bool {
-        self.endpoint == Some(EndpointMode::Game)
+        self.game
     }
 
     pub fn controller(&self) -> bool {
-        self.endpoint == Some(EndpointMode::Controller)
+        self.controller
     }
 }
 
@@ -66,12 +48,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn no_role_at_all_is_absence_rather_than_a_number() {
-        let bytes = rmp_serde::to_vec(&None::<EndpointMode>).unwrap();
-        let back: Option<EndpointMode> = rmp_serde::from_slice(&bytes).unwrap();
-        assert_eq!(back, None);
+    fn a_server_device_serves_whatever_it_is_told() {
+        for serves in [false, true] {
+            let roles = ActiveRoles::of(DeviceType::Server, serves);
+            assert!(roles.server());
+            assert!(!roles.game() && !roles.controller());
+        }
+    }
 
-        let zero = rmp_serde::to_vec(&0).unwrap();
-        assert!(rmp_serde::from_slice::<Option<EndpointMode>>(&zero).is_err());
+    #[test]
+    fn a_game_or_a_controller_serves_only_when_told() {
+        for kind in [DeviceType::Unity, DeviceType::Android] {
+            assert!(!ActiveRoles::of(kind, false).server());
+            assert!(ActiveRoles::of(kind, true).server());
+        }
+    }
+
+    #[test]
+    fn the_type_decides_between_hosting_and_driving() {
+        let game = ActiveRoles::of(DeviceType::Flash, true);
+        assert!(game.game() && !game.controller());
+
+        let controller = ActiveRoles::of(DeviceType::Palm, true);
+        assert!(controller.controller() && !controller.game());
     }
 }

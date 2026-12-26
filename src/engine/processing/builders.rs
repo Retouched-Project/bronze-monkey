@@ -205,12 +205,7 @@ impl Engine {
         out.extend(self.make_set_capabilities(target, mask));
 
         if let Some(viewport) = session.viewport {
-            let requester = self
-                .state
-                .local_device
-                .as_ref()
-                .map(|d| d.device_id.clone())
-                .unwrap_or_default();
+            let requester = self.local_device_id();
             out.extend(self.make_request_xml(target, viewport.width, viewport.height, &requester));
         } else {
             log::warn!(
@@ -579,10 +574,7 @@ impl Engine {
     }
 
     pub fn make_ping_packet(&mut self, target: &str) -> Vec<Outgoing> {
-        let Some(local) = self.state.local_device.clone() else {
-            log::warn!("make_ping_packet: no local device");
-            return Vec::new();
-        };
+        let local = self.state.local_device.clone();
         let address = local.address.clone().unwrap_or_default();
         let ping = Ping {
             device_id: local.device_id,
@@ -598,10 +590,7 @@ impl Engine {
     }
 
     pub fn make_ack_packet(&mut self, target: &str) -> Vec<Outgoing> {
-        let Some(local) = self.state.local_device.clone() else {
-            log::warn!("make_ack_packet: no local device");
-            return Vec::new();
-        };
+        let local = self.state.local_device.clone();
         let Some(peer) = self.state.registry.get(target).map(|r| r.core.clone()) else {
             log::warn!("make_ack_packet: unknown target {target}");
             return Vec::new();
@@ -675,18 +664,7 @@ impl Engine {
             .unwrap_or_default()
             .as_millis() as f64;
 
-        let built = {
-            let Some(sender) = self
-                .state
-                .local_device
-                .as_ref()
-                .or_else(|| self.state.registry.get(target).map(|r| &r.core))
-            else {
-                return Vec::new();
-            };
-            self.build_packet_bytes(sender, channel, seq, timestamp_ms, packet_type, message)
-        };
-        match built {
+        match self.build_packet_bytes(channel, seq, timestamp_ms, packet_type, message) {
             Ok(bytes) => vec![self.dispatch(target.to_string(), channel, rel, bytes)],
             Err(e) => {
                 log::error!("packet build failed: {e}");
@@ -705,10 +683,10 @@ impl Engine {
         ping: &BMPacket,
         datagram: bool,
     ) -> Vec<Outgoing> {
-        let Some(rec) = self.state.registry.get(target).cloned() else {
+        if self.state.registry.get(target).is_none() {
             log::warn!("cannot echo to unknown device: {target}");
             return Vec::new();
-        };
+        }
         let Ok(channel) = ChannelType::from_code(ping.channel) else {
             log::warn!(
                 "not echoing a ping from '{target}' on channel {}, which is not one of ours",
@@ -722,9 +700,7 @@ impl Engine {
             Self::default_reliability_for_channel(channel)
         };
 
-        let sender = self.state.local_device.as_ref().unwrap_or(&rec.core);
         match self.build_packet_bytes(
-            sender,
             channel,
             ping.sequence,
             ping.timestamp,
@@ -811,13 +787,13 @@ impl Engine {
 
     fn build_packet_bytes(
         &self,
-        sender: &DeviceCore,
         channel: ChannelType,
         sequence: i32,
         timestamp_ms: f64,
         packet_type: PacketType,
         message: Option<Vec<u8>>,
     ) -> std::result::Result<Vec<u8>, String> {
+        let sender = &self.state.local_device;
         let pkt = BMPacket {
             sequence,
             channel: channel.code(),
@@ -854,19 +830,17 @@ mod session_tests {
     use crate::engine::methods;
     use crate::engine::processing::Engine;
     use crate::engine::protocol::deserialize_message;
-    use crate::policy::EndpointMode;
     use crate::types::control_mode::ControlMode;
     use crate::types::device_type::DeviceType;
 
     fn controller_with_game(game: &str) -> Engine {
-        let mut eng = Engine::new();
-        eng.init_local_device(DeviceCore::new(
+        let mut eng = Engine::new(DeviceCore::new(
             "local".to_string(),
             "Local".to_string(),
             DeviceType::Android,
-        ));
+        ))
+        .unwrap();
         eng.configure(EngineConfig {
-            endpoint: Some(EndpointMode::Controller),
             opens_sessions: false,
             ..Default::default()
         })
@@ -879,14 +853,13 @@ mod session_tests {
     }
 
     fn game_with_controller(datagrams: bool) -> Engine {
-        let mut eng = Engine::new();
-        eng.init_local_device(DeviceCore::new(
+        let mut eng = Engine::new(DeviceCore::new(
             "game".to_string(),
             "Game".to_string(),
             DeviceType::Unity,
-        ));
+        ))
+        .unwrap();
         eng.configure(EngineConfig {
-            endpoint: Some(EndpointMode::Game),
             opens_sessions: false,
             datagrams,
             ..Default::default()
@@ -1095,7 +1068,6 @@ mod session_tests {
     fn a_session_opens_with_capabilities_before_the_scheme_request() {
         let mut eng = controller_with_game("game1");
         eng.configure(EngineConfig {
-            endpoint: Some(EndpointMode::Controller),
             opens_sessions: true,
             gyroscope: true,
             screen_width: 1080,
@@ -1135,7 +1107,6 @@ mod session_tests {
         let mut upright = controller_with_game("game1");
         upright
             .configure(EngineConfig {
-                endpoint: Some(EndpointMode::Controller),
                 opens_sessions: true,
                 gyroscope: false,
                 screen_width: 1080,
@@ -1146,7 +1117,6 @@ mod session_tests {
         let mut sideways = controller_with_game("game1");
         sideways
             .configure(EngineConfig {
-                endpoint: Some(EndpointMode::Controller),
                 opens_sessions: true,
                 gyroscope: false,
                 screen_width: 2151,
@@ -1167,14 +1137,13 @@ mod session_tests {
     /// Building a fake ack the way a game sends one, so the automatic path can
     /// be exercised without a socket.
     fn ack_from(game: &str) -> Vec<u8> {
-        let mut eng = Engine::new();
-        eng.init_local_device(DeviceCore::new(
+        let mut eng = Engine::new(DeviceCore::new(
             game.to_string(),
             "Game".to_string(),
             DeviceType::Unity,
-        ));
+        ))
+        .unwrap();
         eng.configure(EngineConfig {
-            endpoint: Some(EndpointMode::Game),
             opens_sessions: false,
             ..Default::default()
         })
@@ -1194,7 +1163,6 @@ mod session_tests {
     fn a_configured_controller_opens_the_session_itself() {
         let mut eng = controller_with_game("game1");
         eng.configure(EngineConfig {
-            endpoint: Some(EndpointMode::Controller),
             opens_sessions: true,
             gyroscope: true,
             screen_width: 1080,
@@ -1227,7 +1195,6 @@ mod session_tests {
     fn a_controller_can_take_its_sessions_back() {
         let mut eng = controller_with_game("game1");
         eng.configure(EngineConfig {
-            endpoint: Some(EndpointMode::Controller),
             opens_sessions: true,
             gyroscope: true,
             screen_width: 1080,
@@ -1236,7 +1203,6 @@ mod session_tests {
         })
         .unwrap();
         eng.configure(EngineConfig {
-            endpoint: Some(EndpointMode::Controller),
             opens_sessions: false,
             gyroscope: true,
             screen_width: 1080,
