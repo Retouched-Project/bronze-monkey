@@ -326,6 +326,34 @@ typedef int32_t VersionCheck;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
+enum ErrorCode
+#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+  : int32_t
+#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+ {
+    ErrorCode_InvalidArgument = 1,
+    ErrorCode_InvalidPayload = 2,
+    ErrorCode_DeviceIdRequired = 3,
+    ErrorCode_DeviceTypeRequired = 4,
+    ErrorCode_ScreenRequired = 5,
+    ErrorCode_ChunkSize = 6,
+    ErrorCode_EmptyTarget = 7,
+    ErrorCode_UnknownDevice = 8,
+    ErrorCode_NotRegistered = 9,
+    ErrorCode_Encode = 10,
+    ErrorCode_BadScheme = 11,
+    ErrorCode_BadMessage = 12,
+    ErrorCode_MessageTooLong = 13,
+    ErrorCode_Panicked = 14,
+};
+#ifndef __cplusplus
+#if __STDC_VERSION__ >= 202311L
+typedef enum ErrorCode ErrorCode;
+#else
+typedef int32_t ErrorCode;
+#endif // __STDC_VERSION__ >= 202311L
+#endif // __cplusplus
+
 typedef struct Engine Engine;
 
 /**
@@ -363,10 +391,6 @@ typedef struct Sniffer Sniffer;
 extern "C" {
 #endif // __cplusplus
 
-bool bm_library_init(void);
-
-int32_t bm_get_last_error(char *buf, uintptr_t len);
-
 uintptr_t bm_handshake_bytes(uint8_t cur_major,
                              uint8_t cur_minor,
                              uint16_t cur_build,
@@ -385,6 +409,10 @@ uintptr_t bm_registry_ids(uint32_t *out, uintptr_t out_len);
 uintptr_t bm_registry_name_len(uint32_t id);
 
 uintptr_t bm_registry_name(uint32_t id, char *out, uintptr_t out_len);
+
+int32_t bm_last_error_code(void);
+
+bool bm_last_error_message(uint8_t **out_ptr, uintptr_t *out_len);
 
 void bm_buffer_free(uint8_t *ptr, uintptr_t len);
 

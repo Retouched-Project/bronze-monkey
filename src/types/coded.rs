@@ -117,6 +117,7 @@ pub(crate) use crosses_as_its_code;
 mod tests {
     use crate::codec::externals::bm_reliability::BMReliability;
     use crate::engine::events::{Sensor, TouchPhase};
+    use crate::error::ErrorCode;
     use crate::link::negotiation::{LinkRole, VersionCheck};
     use crate::logging::LogLevel;
     use crate::types::channel_type::ChannelType;
@@ -190,7 +191,8 @@ mod tests {
             LogLevel,
             Sensor,
             TouchPhase,
-            VersionCheck
+            VersionCheck,
+            ErrorCode
         );
     }
 

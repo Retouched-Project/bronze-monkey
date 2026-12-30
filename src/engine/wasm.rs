@@ -6,14 +6,44 @@ use crate::controls::assembler::SchemeAssembler;
 use crate::controls::parser::BMApplicationSchemeParser;
 use crate::devices::device_core::DeviceCore;
 use crate::engine::events::{Arrival, Command};
+use crate::error::{CodedError, ErrorCode, coded};
 use crate::logging::LogLevel;
 use console_error_panic_hook;
 use js_sys;
 use prost::Message;
 use serde_wasm_bindgen;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use wasm_bindgen::JsValue;
 use wasm_bindgen::prelude::*;
-use wasm_bindgen::{JsError, JsValue};
+
+#[wasm_bindgen(typescript_custom_section)]
+const ERROR_TYPE: &str = "\
+/** What every call throws when the library refuses it. */
+export interface BronzeMonkeyError extends Error {
+    readonly name: 'BronzeMonkeyError';
+    readonly code: ErrorCode;
+}";
+
+impl From<CodedError> for JsValue {
+    fn from(e: CodedError) -> Self {
+        let error = js_sys::Error::new(&e.message);
+        error.set_name("BronzeMonkeyError");
+        let _ = js_sys::Reflect::set(&error, &"code".into(), &e.code.code().into());
+        error.into()
+    }
+}
+
+fn from_js<T: serde::de::DeserializeOwned>(value: JsValue) -> Result<T, CodedError> {
+    serde_wasm_bindgen::from_value(value).map_err(|e| {
+        let message = e.to_string();
+        let message = message.strip_prefix("Error: ").unwrap_or(&message);
+        CodedError::new(ErrorCode::InvalidPayload, message)
+    })
+}
+
+fn to_js<T: serde::Serialize>(value: &T) -> Result<JsValue, CodedError> {
+    serde_wasm_bindgen::to_value(value).map_err(coded(ErrorCode::Encode))
+}
 
 #[wasm_bindgen]
 pub fn init_panic_hook() {
@@ -21,18 +51,11 @@ pub fn init_panic_hook() {
 }
 
 #[wasm_bindgen]
-pub fn parse_control_scheme_xml(xml_data: &str) -> Result<Vec<u8>, JsError> {
-    let mut parser = BMApplicationSchemeParser::new();
-    let scheme = parser
+pub fn parse_control_scheme_xml(xml_data: &str) -> Result<Vec<u8>, CodedError> {
+    let scheme = BMApplicationSchemeParser::new()
         .parse(xml_data.as_bytes())
-        .map_err(|e| JsError::new(&e))?;
-
-    let mut buf = Vec::with_capacity(scheme.encoded_len());
-    scheme
-        .encode(&mut buf)
-        .map_err(|e| JsError::new(&e.to_string()))?;
-
-    Ok(buf)
+        .map_err(coded(ErrorCode::BadScheme))?;
+    Ok(scheme.encode_to_vec())
 }
 
 #[wasm_bindgen]
@@ -55,9 +78,8 @@ impl SchemeAssemblerWasm {
         }
     }
 
-    pub fn offer(&mut self, set_id: &str, blob: &[u8]) -> Result<JsValue, JsError> {
-        let result = self.inner.offer(set_id, blob);
-        serde_wasm_bindgen::to_value(&result).map_err(|e| JsError::new(&e.to_string()))
+    pub fn offer(&mut self, set_id: &str, blob: &[u8]) -> Result<JsValue, CodedError> {
+        to_js(&self.inner.offer(set_id, blob))
     }
 
     pub fn current(&self) -> Option<Vec<u8>> {
@@ -70,7 +92,7 @@ impl SchemeAssemblerWasm {
 }
 
 #[wasm_bindgen]
-pub fn version_info() -> Result<JsValue, JsError> {
+pub fn version_info() -> Result<JsValue, CodedError> {
     to_js(&crate::version::version_info())
 }
 
@@ -78,7 +100,7 @@ pub fn version_info() -> Result<JsValue, JsError> {
 pub fn configure_logging(
     #[wasm_bindgen(unchecked_param_type = "LogLevel")] level: i32,
     capacity: u32,
-) -> Result<bool, JsError> {
+) -> Result<bool, CodedError> {
     Ok(crate::logging::install(crate::logging::LogConfig {
         level: LogLevel::from_code(level)?,
         capacity: capacity as usize,
@@ -88,13 +110,13 @@ pub fn configure_logging(
 #[wasm_bindgen]
 pub fn set_log_level(
     #[wasm_bindgen(unchecked_param_type = "LogLevel")] level: i32,
-) -> Result<(), JsError> {
+) -> Result<(), CodedError> {
     crate::logging::set_level(LogLevel::from_code(level)?);
     Ok(())
 }
 
 #[wasm_bindgen]
-pub fn take_logs() -> Result<JsValue, JsError> {
+pub fn take_logs() -> Result<JsValue, CodedError> {
     to_js(&crate::logging::take_logs())
 }
 
@@ -123,40 +145,39 @@ pub struct BmEngineWasm {
 #[wasm_bindgen]
 impl BmEngineWasm {
     #[wasm_bindgen(constructor)]
-    pub fn new(device: JsValue) -> Result<BmEngineWasm, JsError> {
-        let device: DeviceCore =
-            serde_wasm_bindgen::from_value(device).map_err(|e| JsError::new(&e.to_string()))?;
-        let inner = crate::engine::processing::Engine::new(device)
-            .map_err(|e| JsError::new(&e.to_string()))?;
+    pub fn new(device: JsValue) -> Result<BmEngineWasm, CodedError> {
+        let device: DeviceCore = from_js(device)?;
+        let inner = crate::engine::processing::Engine::new(device)?;
         Ok(Self { inner })
     }
 
     /// Everything this engine is told about itself, all at once.
-    pub fn configure(&mut self, config: JsValue) -> Result<(), JsError> {
-        let config: EngineConfig =
-            serde_wasm_bindgen::from_value(config).map_err(|e| JsError::new(&e.to_string()))?;
-        self.inner
-            .configure(config)
-            .map_err(|e| JsError::new(&e.to_string()))
+    pub fn configure(&mut self, config: JsValue) -> Result<(), CodedError> {
+        let config: EngineConfig = from_js(config)?;
+        Ok(self.inner.configure(config)?)
     }
 
     /// Everyone waiting to be let in, for a caller that draws them rather than
     /// answering the moment they arrive.
-    pub fn pending_registrations(&self) -> Result<JsValue, JsError> {
+    pub fn pending_registrations(&self) -> Result<JsValue, CodedError> {
         to_js(&self.inner.pending_registrations())
     }
 
-    pub fn get_registry(&self) -> Result<JsValue, JsError> {
+    pub fn get_registry(&self) -> Result<JsValue, CodedError> {
         to_js(&self.inner.registry().snapshot())
     }
 
     /// `arrival` is whatever the transport knows about where the bytes came
     /// from. A relayed transport has nothing to say and passes nothing.
-    pub fn process_incoming(&mut self, data: &[u8], arrival: JsValue) -> Result<JsValue, JsError> {
+    pub fn process_incoming(
+        &mut self,
+        data: &[u8],
+        arrival: JsValue,
+    ) -> Result<JsValue, CodedError> {
         let arrival: Arrival = if arrival.is_undefined() || arrival.is_null() {
             Arrival::default()
         } else {
-            serde_wasm_bindgen::from_value(arrival).map_err(|e| JsError::new(&e.to_string()))?
+            from_js(arrival)?
         };
         let result = catch_unwind(AssertUnwindSafe(|| {
             self.inner.process_incoming(data, &arrival)
@@ -166,20 +187,26 @@ impl BmEngineWasm {
             Ok(out) => to_js(&out),
             Err(_) => {
                 log::error!("panic in process_incoming");
-                Err(JsError::new("Rust panic in process_incoming"))
+                Err(CodedError::new(
+                    ErrorCode::Panicked,
+                    "the library panicked in process_incoming",
+                ))
             }
         }
     }
 
     /// Tells the engine what time it is, in milliseconds on any monotonic
     /// clock the caller prefers.
-    pub fn handle_time(&mut self, now_ms: f64) -> Result<JsValue, JsError> {
+    pub fn handle_time(&mut self, now_ms: f64) -> Result<JsValue, CodedError> {
         let result = catch_unwind(AssertUnwindSafe(|| self.inner.handle_time(now_ms as u64)));
         match result {
             Ok(out) => to_js(&out),
             Err(_) => {
                 log::error!("panic in handle_time");
-                Err(JsError::new("Rust panic in handle_time"))
+                Err(CodedError::new(
+                    ErrorCode::Panicked,
+                    "the library panicked in handle_time",
+                ))
             }
         }
     }
@@ -188,14 +215,9 @@ impl BmEngineWasm {
     /// since left is not an error and comes back as no outgoings at all.
     /// `now_ms` is the caller's clock, on whatever monotonic scale it keeps.
     /// A caller that passes nothing is never held back.
-    pub fn emit(&mut self, command: JsValue, now_ms: Option<u64>) -> Result<JsValue, JsError> {
-        let cmd: Command =
-            serde_wasm_bindgen::from_value(command).map_err(|e| JsError::new(&e.to_string()))?;
-        let out = self
-            .inner
-            .emit(cmd, now_ms)
-            .map_err(|e| JsError::new(&e.to_string()))?;
-        to_js(&out)
+    pub fn emit(&mut self, command: JsValue, now_ms: Option<u64>) -> Result<JsValue, CodedError> {
+        let command: Command = from_js(command)?;
+        to_js(&self.inner.emit(command, now_ms)?)
     }
 
     pub fn register_button_handlers(&mut self, handlers: Vec<String>) {
@@ -207,25 +229,18 @@ impl BmEngineWasm {
     }
 }
 
-fn to_js<T: serde::Serialize>(value: &T) -> Result<JsValue, JsError> {
-    serde_wasm_bindgen::to_value(value).map_err(|e| JsError::new(&e.to_string()))
-}
-
 /// Reads a frame into its described form. Engine free: it allocates no sequence
 /// numbers and needs no registered device, so it can run alongside a live
 /// session without disturbing it.
 #[wasm_bindgen]
-pub fn inspect_wire(data: &[u8]) -> Result<JsValue, JsError> {
-    let view = crate::inspect::inspect(data).map_err(|e| JsError::new(&e.to_string()))?;
-    to_js(&view)
+pub fn inspect_wire(data: &[u8]) -> Result<JsValue, CodedError> {
+    to_js(&crate::inspect::inspect(data).map_err(coded(ErrorCode::BadMessage))?)
 }
 
 /// Serializes a described frame into wire bytes.
 #[wasm_bindgen]
-pub fn build_wire(view: JsValue) -> Result<Vec<u8>, JsError> {
-    let view: crate::inspect::WireView =
-        serde_wasm_bindgen::from_value(view).map_err(|e| JsError::new(&e.to_string()))?;
-    crate::inspect::build(view).map_err(|e| JsError::new(&e.to_string()))
+pub fn build_wire(view: JsValue) -> Result<Vec<u8>, CodedError> {
+    crate::inspect::build(from_js(view)?).map_err(coded(ErrorCode::Encode))
 }
 
 /// Reassembles messages from a stream that arrives in arbitrary pieces.
@@ -253,11 +268,11 @@ impl FramerWasm {
     }
 
     /// Adds bytes and returns every message they completed.
-    pub fn feed(&mut self, data: &[u8]) -> Result<js_sys::Array, JsError> {
+    pub fn feed(&mut self, data: &[u8]) -> Result<js_sys::Array, CodedError> {
         let messages = self
             .inner
             .feed(data)
-            .map_err(|e| JsError::new(&e.to_string()))?;
+            .map_err(coded(ErrorCode::MessageTooLong))?;
         let out = js_sys::Array::new_with_length(messages.len() as u32);
         for (i, message) in messages.iter().enumerate() {
             out.set(
@@ -299,12 +314,15 @@ pub fn frame(message: &[u8]) -> Vec<u8> {
 
 fn version_from(
     parts: Option<Vec<u16>>,
-) -> Result<Option<crate::codec::externals::bm_version::BMVersion>, JsError> {
+) -> Result<Option<crate::codec::externals::bm_version::BMVersion>, CodedError> {
     let Some(parts) = parts else {
         return Ok(None);
     };
     if parts.len() != 3 {
-        return Err(JsError::new("a version is a major, a minor and a build"));
+        return Err(CodedError::new(
+            ErrorCode::InvalidArgument,
+            "a version is a major, a minor and a build",
+        ));
     }
     Ok(Some(crate::codec::externals::bm_version::BMVersion::new(
         parts[0] as u8,
@@ -329,7 +347,7 @@ impl HandshakerWasm {
         #[wasm_bindgen(unchecked_param_type = "LinkRole")] role: i32,
         current: Option<Vec<u16>>,
         minimum: Option<Vec<u16>>,
-    ) -> Result<HandshakerWasm, JsError> {
+    ) -> Result<HandshakerWasm, CodedError> {
         let role = crate::link::negotiation::LinkRole::from_code(role)?;
         let inner = match (version_from(current)?, version_from(minimum)?) {
             (Some(current), Some(minimum)) => crate::link::negotiation::Handshaker::with_version(
@@ -348,7 +366,7 @@ impl HandshakerWasm {
     }
 
     #[wasm_bindgen(js_name = onMessage)]
-    pub fn on_message(&mut self, data: &[u8]) -> Result<JsValue, JsError> {
+    pub fn on_message(&mut self, data: &[u8]) -> Result<JsValue, CodedError> {
         to_js(&self.inner.on_message(data))
     }
 
@@ -391,7 +409,7 @@ impl PolicySnifferWasm {
     }
 
     /// Offers the next bytes off the wire.
-    pub fn feed(&mut self, data: &[u8]) -> Result<JsValue, JsError> {
+    pub fn feed(&mut self, data: &[u8]) -> Result<JsValue, CodedError> {
         to_js(&self.inner.feed(data))
     }
 

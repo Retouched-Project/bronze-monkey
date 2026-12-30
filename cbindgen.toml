@@ -28,6 +28,7 @@ include = [
     "Sensor",
     "TouchPhase",
     "VersionCheck",
+    "ErrorCode",
 ]
 
 [enum]

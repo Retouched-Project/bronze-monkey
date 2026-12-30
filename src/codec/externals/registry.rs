@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 ddavef/KinteLiX bronze-monkey
 
+use crate::engine::cffi::{call, null_output};
 use crate::types::device_type::DeviceType;
 use std::os::raw::c_char;
 
@@ -92,44 +93,47 @@ pub extern "C" fn bm_registry_count() -> usize {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bm_registry_has(id: u32) -> bool {
-    find(id).is_some()
+    call(|| Ok(find(id).is_some()))
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_registry_ids(out: *mut u32, out_len: usize) -> usize {
-    if out.is_null() || out_len == 0 {
-        return 0;
-    }
-    let n = ENTRIES.len().min(out_len);
-    for (i, (id, _)) in ENTRIES.iter().take(n).enumerate() {
-        unsafe {
-            *out.add(i) = *id;
+    call(|| {
+        if out.is_null() {
+            return Err(null_output());
         }
-    }
-    n
+        let n = ENTRIES.len().min(out_len);
+        for (i, (id, _)) in ENTRIES.iter().take(n).enumerate() {
+            unsafe {
+                *out.add(i) = *id;
+            }
+        }
+        Ok(n)
+    })
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bm_registry_name_len(id: u32) -> usize {
-    find(id).map(|(_, name)| name.len()).unwrap_or(0)
+    call(|| Ok(find(id).map_or(0, |(_, name)| name.len())))
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_registry_name(id: u32, out: *mut c_char, out_len: usize) -> usize {
-    if out.is_null() || out_len == 0 {
-        return 0;
-    }
-    let Some((_, name)) = find(id) else {
-        unsafe { *out = 0 };
-        return 0;
-    };
-    let bytes = name.as_bytes();
-    let n = bytes.len().min(out_len.saturating_sub(1));
-    unsafe {
-        std::ptr::copy_nonoverlapping(bytes.as_ptr(), out as *mut u8, n);
-        *out.add(n) = 0;
-    }
-    n
+    call(|| {
+        if out.is_null() {
+            return Err(null_output());
+        }
+        if out_len == 0 {
+            return Ok(0);
+        }
+        let name = find(id).map_or("", |(_, name)| name).as_bytes();
+        let n = name.len().min(out_len - 1);
+        unsafe {
+            std::ptr::copy_nonoverlapping(name.as_ptr(), out as *mut u8, n);
+            *out.add(n) = 0;
+        }
+        Ok(n)
+    })
 }
 
 #[cfg(test)]

@@ -9,9 +9,9 @@ use crate::codec::externals::handshake::handshake_bytes;
 use crate::config::EngineConfig;
 use crate::controls::assembler::SchemeAssembler;
 use crate::controls::parser::BMApplicationSchemeParser;
-use crate::devices::device_core::DeviceCore;
 use crate::engine::events::{Arrival, Command, Sensor, TouchPhase};
 use crate::engine::processing::Engine;
+use crate::error::{CodedError, ErrorCode, coded};
 use crate::link::negotiation::{LinkRole, VersionCheck};
 use crate::logging::LogLevel;
 use crate::types::channel_type::ChannelType;
@@ -22,10 +22,34 @@ use crate::types::packet_type::PacketType;
 use crate::types::touch_state::TouchState;
 use prost::Message;
 use pyo3::prelude::*;
-use pyo3::sync::RwLockExt;
-use pyo3::types::{PyBytes, PyList, PyModule};
-use pythonize::{depythonize, pythonize};
+use pyo3::sync::{PyOnceLock, RwLockExt};
+use pyo3::types::{PyBytes, PyList, PyModule, PyType};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use std::ffi::CString;
 use std::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+static EXCEPTIONS: PyOnceLock<Vec<(ErrorCode, Py<PyType>)>> = PyOnceLock::new();
+
+impl From<CodedError> for PyErr {
+    fn from(e: CodedError) -> Self {
+        Python::attach(|py| {
+            let classes = EXCEPTIONS.get(py).map(Vec::as_slice).unwrap_or_default();
+            match classes.iter().find(|(code, _)| *code == e.code) {
+                Some((_, class)) => PyErr::from_type(class.bind(py).clone(), (e.message,)),
+                None => pyo3::exceptions::PyRuntimeError::new_err(e.message),
+            }
+        })
+    }
+}
+
+fn from_py<T: DeserializeOwned>(value: &Bound<'_, PyAny>) -> Result<T, CodedError> {
+    pythonize::depythonize(value).map_err(coded(ErrorCode::InvalidPayload))
+}
+
+fn to_py<'py, T: Serialize>(py: Python<'py>, value: &T) -> Result<Bound<'py, PyAny>, CodedError> {
+    pythonize::pythonize(py, value).map_err(coded(ErrorCode::Encode))
+}
 
 #[pyfunction]
 fn configure_logging(level: i32, capacity: usize) -> PyResult<bool> {
@@ -43,7 +67,7 @@ fn set_log_level(level: i32) -> PyResult<()> {
 
 #[pyfunction]
 fn take_logs<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-    Ok(pythonize(py, &crate::logging::take_logs())?)
+    Ok(to_py(py, &crate::logging::take_logs())?)
 }
 
 #[pyfunction]
@@ -56,28 +80,21 @@ fn generate_app_id() -> String {
     crate::identity::generate_app_id()
 }
 
-// A panic while the lock was held may have left the state half written, so
-// the object refuses further use rather than carry on from it.
-fn poisoned() -> PyErr {
-    pyo3::exceptions::PyRuntimeError::new_err(
-        "an earlier call panicked while changing this object, so it can no longer be \
-         trusted; create a new one",
-    )
-}
-
 // Waits for the lock detached from the interpreter, which a free-threaded
 // build needs to avoid deadlocking against its own pauses.
 fn read<'a, T>(lock: &'a RwLock<T>, py: Python<'_>) -> PyResult<RwLockReadGuard<'a, T>> {
-    lock.read_py_attached(py).map_err(|_| poisoned())
+    lock.read_py_attached(py)
+        .map_err(|_| CodedError::untrusted().into())
 }
 
 fn write<'a, T>(lock: &'a RwLock<T>, py: Python<'_>) -> PyResult<RwLockWriteGuard<'a, T>> {
-    lock.write_py_attached(py).map_err(|_| poisoned())
+    lock.write_py_attached(py)
+        .map_err(|_| CodedError::untrusted().into())
 }
 
 impl From<UnknownCode> for PyErr {
     fn from(e: UnknownCode) -> Self {
-        pyo3::exceptions::PyValueError::new_err(e.to_string())
+        CodedError::from(e).into()
     }
 }
 
@@ -90,9 +107,7 @@ pub struct BMEnginePy {
 impl BMEnginePy {
     #[new]
     fn new(device: Bound<'_, PyAny>) -> PyResult<Self> {
-        let device: DeviceCore = depythonize(&device)?;
-        let engine = Engine::new(device)
-            .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))?;
+        let engine = Engine::new(from_py(&device)?).map_err(CodedError::from)?;
         Ok(Self {
             inner: RwLock::new(engine),
         })
@@ -100,22 +115,23 @@ impl BMEnginePy {
 
     /// Everything this engine is told about itself, all at once.
     fn configure(&self, py: Python<'_>, config: Bound<'_, PyAny>) -> PyResult<()> {
-        let config: EngineConfig = depythonize(&config)?;
+        let config: EngineConfig = from_py(&config)?;
         write(&self.inner, py)?
             .configure(config)
-            .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))
+            .map_err(CodedError::from)?;
+        Ok(())
     }
 
     /// Everyone waiting to be let in, for a caller that lists them rather than
     /// answering the moment they arrive.
     fn pending_registrations<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let pending = read(&self.inner, py)?.pending_registrations();
-        Ok(pythonize(py, &pending)?)
+        Ok(to_py(py, &pending)?)
     }
 
     fn get_registry<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let snapshot = read(&self.inner, py)?.registry().snapshot();
-        Ok(pythonize(py, &snapshot)?)
+        Ok(to_py(py, &snapshot)?)
     }
 
     /// `arrival` is whatever the transport knows about where the bytes came
@@ -128,18 +144,18 @@ impl BMEnginePy {
         arrival: Option<Bound<'py, PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let arrival: Arrival = match arrival {
-            Some(value) => depythonize(&value)?,
+            Some(value) => from_py(&value)?,
             None => Arrival::default(),
         };
         let out = write(&self.inner, py)?.process_incoming(data, &arrival);
-        Ok(pythonize(py, &out)?)
+        Ok(to_py(py, &out)?)
     }
 
     /// Tells the engine what time it is, in milliseconds on any monotonic
     /// clock the caller prefers.
     fn handle_time<'py>(&self, py: Python<'py>, now_ms: u64) -> PyResult<Bound<'py, PyAny>> {
         let out = write(&self.inner, py)?.handle_time(now_ms);
-        Ok(pythonize(py, &out)?)
+        Ok(to_py(py, &out)?)
     }
 
     #[pyo3(signature = (command, now_ms = None))]
@@ -149,11 +165,11 @@ impl BMEnginePy {
         command: Bound<'py, PyAny>,
         now_ms: Option<u64>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let cmd: Command = depythonize(&command)?;
+        let command: Command = from_py(&command)?;
         let out = write(&self.inner, py)?
-            .emit(cmd, now_ms)
-            .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))?;
-        Ok(pythonize(py, &out)?)
+            .emit(command, now_ms)
+            .map_err(CodedError::from)?;
+        Ok(to_py(py, &out)?)
     }
 
     fn register_button_handlers(&self, py: Python<'_>, handlers: Vec<String>) -> PyResult<()> {
@@ -182,7 +198,7 @@ fn handshake<'py>(
 
 #[pyfunction]
 fn version_info<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-    Ok(pythonize(py, &crate::version::version_info())?)
+    Ok(to_py(py, &crate::version::version_info())?)
 }
 
 #[pyfunction]
@@ -190,15 +206,10 @@ fn parse_control_scheme_xml<'py>(
     py: Python<'py>,
     xml_data: String,
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let mut parser = BMApplicationSchemeParser::new();
-    let scheme = parser
+    let scheme = BMApplicationSchemeParser::new()
         .parse(xml_data.as_bytes())
-        .map_err(PyErr::new::<pyo3::exceptions::PyValueError, _>)?;
-    let mut buf = Vec::with_capacity(scheme.encoded_len());
-    scheme
-        .encode(&mut buf)
-        .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))?;
-    Ok(PyBytes::new(py, &buf))
+        .map_err(coded(ErrorCode::BadScheme))?;
+    Ok(PyBytes::new(py, &scheme.encode_to_vec()))
 }
 
 #[pyclass(frozen)]
@@ -222,7 +233,7 @@ impl SchemeAssemblerPy {
         blob: &[u8],
     ) -> PyResult<Bound<'py, PyAny>> {
         let result = write(&self.inner, py)?.offer(set_id, blob);
-        Ok(pythonize(py, &result)?)
+        Ok(to_py(py, &result)?)
     }
 
     fn current<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyBytes>>> {
@@ -241,17 +252,14 @@ impl SchemeAssemblerPy {
 /// session without disturbing it.
 #[pyfunction]
 fn inspect_wire<'py>(py: Python<'py>, data: &[u8]) -> PyResult<Bound<'py, PyAny>> {
-    let view = crate::inspect::inspect(data)
-        .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))?;
-    Ok(pythonize(py, &view)?)
+    let view = crate::inspect::inspect(data).map_err(coded(ErrorCode::BadMessage))?;
+    Ok(to_py(py, &view)?)
 }
 
 /// Serializes a described frame into wire bytes.
 #[pyfunction]
 fn build_wire<'py>(py: Python<'py>, view: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyBytes>> {
-    let view: crate::inspect::WireView = depythonize(&view)?;
-    let bytes = crate::inspect::build(view)
-        .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))?;
+    let bytes = crate::inspect::build(from_py(&view)?).map_err(coded(ErrorCode::Encode))?;
     Ok(PyBytes::new(py, &bytes))
 }
 
@@ -284,7 +292,7 @@ impl FramerPy {
     fn feed<'py>(&self, py: Python<'py>, data: &[u8]) -> PyResult<Bound<'py, PyList>> {
         let messages = write(&self.inner, py)?
             .feed(data)
-            .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))?;
+            .map_err(coded(ErrorCode::MessageTooLong))?;
         let items: Vec<_> = messages.iter().map(|m| PyBytes::new(py, m)).collect();
         PyList::new(py, items)
     }
@@ -338,7 +346,7 @@ impl PolicySnifferPy {
     /// Offers the next bytes off the wire.
     fn feed<'py>(&self, py: Python<'py>, data: &[u8]) -> PyResult<Bound<'py, PyAny>> {
         let sniff = write(&self.inner, py)?.feed(data);
-        Ok(pythonize(py, &sniff)?)
+        Ok(to_py(py, &sniff)?)
     }
 
     /// Whether the answer is still open. Once it is not, bytes can go straight
@@ -378,6 +386,27 @@ macro_rules! add_int_enums {
     )+};
 }
 
+/// One exception class per code, named after it and all derived from `Error`.
+fn add_exceptions(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    let py = m.py();
+    let codes = m.getattr("ErrorCode")?;
+    let add = |name: &str, base: Option<&Bound<'_, PyType>>| -> PyResult<Py<PyType>> {
+        let qualified = CString::new(format!("{}.{name}", m.name()?))?;
+        let class = PyErr::new_type(py, &qualified, None, base, None)?;
+        m.add(name, class.clone_ref(py))?;
+        Ok(class)
+    };
+    let base = add("Error", None)?;
+    let mut classes = Vec::new();
+    for &code in ErrorCode::ALL {
+        let class = add(&format!("{}Error", code.name()), Some(base.bind(py)))?;
+        class.setattr(py, "code", codes.call1((code.code(),))?)?;
+        classes.push((code, class));
+    }
+    let _ = EXCEPTIONS.set(py, classes);
+    Ok(())
+}
+
 #[pymodule(gil_used = false)]
 #[pyo3(name = "bronze_monkey")]
 fn bronze_monkey_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -399,8 +428,10 @@ fn bronze_monkey_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
         LogLevel,
         Sensor,
         TouchPhase,
-        VersionCheck
+        VersionCheck,
+        ErrorCode
     );
+    add_exceptions(m)?;
     m.add_function(wrap_pyfunction!(handshake, m)?)?;
     m.add_function(wrap_pyfunction!(inspect_wire, m)?)?;
     m.add_function(wrap_pyfunction!(build_wire, m)?)?;
@@ -460,7 +491,7 @@ impl HandshakerPy {
 
     fn on_message<'py>(&self, py: Python<'py>, data: &[u8]) -> PyResult<Bound<'py, PyAny>> {
         let outcome = write(&self.inner, py)?.on_message(data);
-        Ok(pythonize(py, &outcome)?)
+        Ok(to_py(py, &outcome)?)
     }
 
     #[getter]

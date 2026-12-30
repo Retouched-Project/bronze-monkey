@@ -3,156 +3,71 @@
 
 use prost::Message;
 
-use crate::config::EngineConfig;
+use crate::codec::externals::bm_version::BMVersion;
+use crate::codec::externals::handshake::Handshake;
 use crate::controls::assembler::{SchemeAssembler, SchemeOffer};
 use crate::controls::parser::BMApplicationSchemeParser;
-use crate::devices::device_core::DeviceCore;
 use crate::engine::events::{Arrival, Command};
 use crate::engine::processing::Engine;
+use crate::error::{ErrorCode, coded};
 use crate::link::crossdomain::Sniffer;
 use crate::link::framing::Framer;
 use crate::link::negotiation::{Handshaker, LinkRole};
-use crate::logging::LogLevel;
-use crate::types::coded::UnknownCode;
+use crate::logging::{LogConfig, LogLevel};
 
-use super::{catch_bool, catch_i32, catch_ptr, catch_usize, catch_void};
+use super::{Out, bytes, call, fill, free, guard, into_handle, last_error, succeeds, unpack, with};
 
-fn write_buf(buf: Vec<u8>, out_ptr: *mut *mut u8, out_len: *mut usize) {
-    if out_ptr.is_null() || out_len.is_null() {
-        return;
-    }
-    if buf.is_empty() {
-        unsafe {
-            *out_ptr = std::ptr::null_mut();
-            *out_len = 0;
-        }
-        return;
-    }
-    let mut boxed = buf.into_boxed_slice();
-    unsafe {
-        *out_ptr = boxed.as_mut_ptr();
-        *out_len = boxed.len();
-    }
-    std::mem::forget(boxed);
+#[unsafe(no_mangle)]
+pub extern "C" fn bm_last_error_code() -> i32 {
+    last_error(|e| e.code.code()).unwrap_or(0)
 }
 
-fn in_slice<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
-    if ptr.is_null() || len == 0 {
-        &[]
-    } else {
-        unsafe { std::slice::from_raw_parts(ptr, len) }
-    }
-}
-
-fn read_code<T>(code: i32, from_code: fn(i32) -> Result<T, UnknownCode>) -> Option<T> {
-    from_code(code).map_err(crate::set_last_error).ok()
-}
-
-fn engine_mut<'a>(ptr: *mut Engine) -> Option<&'a mut Engine> {
-    if ptr.is_null() {
-        None
-    } else {
-        Some(unsafe { &mut *ptr })
-    }
-}
-
-fn assembler_mut<'a>(ptr: *mut SchemeAssembler) -> Option<&'a mut SchemeAssembler> {
-    if ptr.is_null() {
-        None
-    } else {
-        Some(unsafe { &mut *ptr })
-    }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bm_last_error_message(out_ptr: *mut *mut u8, out_len: *mut usize) -> bool {
+    let Ok(out) = Out::new(out_ptr, out_len) else {
+        return false;
+    };
+    let Some(message) = last_error(|e| e.message.clone()) else {
+        return false;
+    };
+    out.write(message.into_bytes()).is_ok()
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_buffer_free(ptr: *mut u8, len: usize) {
-    catch_void(|| {
-        if ptr.is_null() || len == 0 {
-            return;
+    guard(|| {
+        if !ptr.is_null() && len > 0 {
+            drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)) });
         }
-        unsafe {
-            let slice_ptr = std::ptr::slice_from_raw_parts_mut(ptr, len);
-            let _ = Box::from_raw(slice_ptr);
-        }
+        Ok(())
     });
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_version_info(out_ptr: *mut *mut u8, out_len: *mut usize) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        match rmp_serde::to_vec_named(&crate::version::version_info()) {
-            Ok(buf) => {
-                write_buf(buf, out_ptr, out_len);
-                true
-            }
-            Err(_) => false,
-        }
-    })
+    succeeds(|| Out::new(out_ptr, out_len)?.pack(&crate::version::version_info()))
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_generate_device_id(out_ptr: *mut *mut u8, out_len: *mut usize) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        write_buf(
-            crate::identity::generate_device_id().into_bytes(),
-            out_ptr,
-            out_len,
-        );
-        true
+    succeeds(|| {
+        Out::new(out_ptr, out_len)?.write(crate::identity::generate_device_id().into_bytes())
     })
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_generate_app_id(out_ptr: *mut *mut u8, out_len: *mut usize) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        write_buf(
-            crate::identity::generate_app_id().into_bytes(),
-            out_ptr,
-            out_len,
-        );
-        true
-    })
+    succeeds(|| Out::new(out_ptr, out_len)?.write(crate::identity::generate_app_id().into_bytes()))
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_engine_new(mp_ptr: *const u8, mp_len: usize) -> *mut Engine {
-    catch_ptr(|| {
-        let device: DeviceCore = match rmp_serde::from_slice(in_slice(mp_ptr, mp_len)) {
-            Ok(d) => d,
-            Err(e) => {
-                crate::set_last_error(e);
-                return std::ptr::null_mut();
-            }
-        };
-        match Engine::new(device) {
-            Ok(engine) => Box::into_raw(Box::new(engine)),
-            Err(e) => {
-                crate::set_last_error(e);
-                std::ptr::null_mut()
-            }
-        }
-    })
+    call(|| Ok(into_handle(Engine::new(unpack(mp_ptr, mp_len)?)?)))
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_engine_free(ptr_engine: *mut Engine) {
-    catch_void(|| {
-        if ptr_engine.is_null() {
-            return;
-        }
-        unsafe {
-            drop(Box::from_raw(ptr_engine));
-        }
-    });
+    free(ptr_engine);
 }
 
 #[unsafe(no_mangle)]
@@ -165,32 +80,17 @@ pub unsafe extern "C" fn bm_engine_process_incoming(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        let Some(engine) = engine_mut(ptr_engine) else {
-            return false;
-        };
+    succeeds(|| {
+        let out = Out::new(out_ptr, out_len)?;
+        let payload = bytes(payload, payload_len)?;
         // A caller with nothing to say about the transport passes no bytes.
         let arrival = match arrival_len {
             0 => Arrival::default(),
-            _ => match rmp_serde::from_slice(in_slice(arrival, arrival_len)) {
-                Ok(a) => a,
-                Err(e) => {
-                    crate::set_last_error(e);
-                    return false;
-                }
-            },
+            _ => unpack(arrival, arrival_len)?,
         };
-        let out = engine.process_incoming(in_slice(payload, payload_len), &arrival);
-        match rmp_serde::to_vec_named(&out) {
-            Ok(buf) => {
-                write_buf(buf, out_ptr, out_len);
-                true
-            }
-            Err(_) => false,
-        }
+        with(ptr_engine, |engine| {
+            out.pack(&engine.process_incoming(payload, &arrival))
+        })
     })
 }
 
@@ -203,23 +103,9 @@ pub unsafe extern "C" fn bm_engine_handle_time(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        let Some(engine) = engine_mut(ptr_engine) else {
-            return false;
-        };
-        match rmp_serde::to_vec_named(&engine.handle_time(now_ms)) {
-            Ok(buf) => {
-                write_buf(buf, out_ptr, out_len);
-                true
-            }
-            Err(e) => {
-                crate::set_last_error(e);
-                false
-            }
-        }
+    succeeds(|| {
+        let out = Out::new(out_ptr, out_len)?;
+        with(ptr_engine, |engine| out.pack(&engine.handle_time(now_ms)))
     })
 }
 
@@ -233,34 +119,12 @@ pub unsafe extern "C" fn bm_engine_emit(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        let Some(engine) = engine_mut(ptr_engine) else {
-            return false;
-        };
-        let cmd: Command = match rmp_serde::from_slice(in_slice(cmd_ptr, cmd_len)) {
-            Ok(c) => c,
-            Err(e) => {
-                crate::set_last_error(e);
-                return false;
-            }
-        };
-        let out = match engine.emit(cmd, has_now.then_some(now_ms)) {
-            Ok(o) => o,
-            Err(e) => {
-                crate::set_last_error(e);
-                return false;
-            }
-        };
-        match rmp_serde::to_vec_named(&out) {
-            Ok(buf) => {
-                write_buf(buf, out_ptr, out_len);
-                true
-            }
-            Err(_) => false,
-        }
+    succeeds(|| {
+        let out = Out::new(out_ptr, out_len)?;
+        let command: Command = unpack(cmd_ptr, cmd_len)?;
+        with(ptr_engine, |engine| {
+            out.pack(&engine.emit(command, has_now.then_some(now_ms))?)
+        })
     })
 }
 
@@ -270,20 +134,9 @@ pub unsafe extern "C" fn bm_engine_registry(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        let Some(engine) = engine_mut(ptr_engine) else {
-            return false;
-        };
-        match rmp_serde::to_vec_named(&engine.registry().snapshot()) {
-            Ok(buf) => {
-                write_buf(buf, out_ptr, out_len);
-                true
-            }
-            Err(_) => false,
-        }
+    succeeds(|| {
+        let out = Out::new(out_ptr, out_len)?;
+        with(ptr_engine, |engine| out.pack(&engine.registry().snapshot()))
     })
 }
 
@@ -295,20 +148,11 @@ pub unsafe extern "C" fn bm_engine_pending_registrations(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        let Some(engine) = engine_mut(ptr_engine) else {
-            return false;
-        };
-        match rmp_serde::to_vec_named(&engine.pending_registrations()) {
-            Ok(buf) => {
-                write_buf(buf, out_ptr, out_len);
-                true
-            }
-            Err(_) => false,
-        }
+    succeeds(|| {
+        let out = Out::new(out_ptr, out_len)?;
+        with(ptr_engine, |engine| {
+            out.pack(&engine.pending_registrations())
+        })
     })
 }
 
@@ -320,24 +164,9 @@ pub unsafe extern "C" fn bm_engine_configure(
     mp_ptr: *const u8,
     mp_len: usize,
 ) -> bool {
-    catch_bool(|| {
-        let Some(engine) = engine_mut(ptr_engine) else {
-            return false;
-        };
-        let config: EngineConfig = match rmp_serde::from_slice(in_slice(mp_ptr, mp_len)) {
-            Ok(c) => c,
-            Err(e) => {
-                crate::set_last_error(e);
-                return false;
-            }
-        };
-        match engine.configure(config) {
-            Ok(()) => true,
-            Err(e) => {
-                crate::set_last_error(e);
-                false
-            }
-        }
+    succeeds(|| {
+        let config = unpack(mp_ptr, mp_len)?;
+        with(ptr_engine, |engine| Ok(engine.configure(config)?))
     })
 }
 
@@ -348,45 +177,28 @@ pub unsafe extern "C" fn bm_engine_register_button_handlers(
     mp_ptr: *const u8,
     mp_len: usize,
 ) -> bool {
-    catch_bool(|| {
-        let Some(engine) = engine_mut(ptr_engine) else {
-            return false;
-        };
-        let handlers: Vec<String> = match rmp_serde::from_slice(in_slice(mp_ptr, mp_len)) {
-            Ok(h) => h,
-            Err(e) => {
-                crate::set_last_error(e);
-                return false;
-            }
-        };
-        engine.register_button_handlers(handlers);
-        true
+    succeeds(|| {
+        let handlers: Vec<String> = unpack(mp_ptr, mp_len)?;
+        with(ptr_engine, |engine| {
+            engine.register_button_handlers(handlers);
+            Ok(())
+        })
     })
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_engine_clear_button_handlers(ptr_engine: *mut Engine) -> bool {
-    catch_bool(|| {
-        let Some(engine) = engine_mut(ptr_engine) else {
-            return false;
-        };
-        engine.clear_button_handlers();
-        true
+    succeeds(|| {
+        with(ptr_engine, |engine| {
+            engine.clear_button_handlers();
+            Ok(())
+        })
     })
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_engine_handshake(out_ptr: *mut u8, out_len: usize) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len < 12 {
-            return false;
-        }
-        let bytes = crate::codec::externals::handshake::Handshake::default_version().to_bytes();
-        unsafe {
-            std::ptr::copy_nonoverlapping(bytes.as_ptr(), out_ptr, 12);
-        }
-        true
-    })
+    succeeds(|| fill(&Handshake::default_version().to_bytes(), out_ptr, out_len))
 }
 
 #[unsafe(no_mangle)]
@@ -396,40 +208,23 @@ pub unsafe extern "C" fn bm_controls_parse_xml(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        let mut parser = BMApplicationSchemeParser::new();
-        let scheme = match parser.parse(in_slice(xml_ptr, xml_len)) {
-            Ok(s) => s,
-            Err(e) => {
-                crate::set_last_error(e);
-                return false;
-            }
-        };
-        let mut buf = Vec::new();
-        if scheme.encode(&mut buf).is_err() {
-            return false;
-        }
-        write_buf(buf, out_ptr, out_len);
-        true
+    succeeds(|| {
+        let out = Out::new(out_ptr, out_len)?;
+        let scheme = BMApplicationSchemeParser::new()
+            .parse(bytes(xml_ptr, xml_len)?)
+            .map_err(coded(ErrorCode::BadScheme))?;
+        out.write(scheme.encode_to_vec())
     })
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bm_scheme_assembler_new() -> *mut SchemeAssembler {
-    catch_ptr(|| Box::into_raw(Box::new(SchemeAssembler::new())))
+    call(|| Ok(into_handle(SchemeAssembler::new())))
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_scheme_assembler_free(ptr: *mut SchemeAssembler) {
-    catch_void(|| {
-        if ptr.is_null() {
-            return;
-        }
-        drop(unsafe { Box::from_raw(ptr) });
-    });
+    free(ptr);
 }
 
 /// Offers a completed chunk set. Returns 0 when the set is not a control scheme
@@ -447,24 +242,22 @@ pub unsafe extern "C" fn bm_scheme_assembler_offer(
     out_scheme_len: *mut usize,
     out_initial: *mut bool,
 ) -> i32 {
-    catch_i32(|| {
-        let Some(assembler) = assembler_mut(ptr) else {
-            return -1;
-        };
-        let set_id = std::str::from_utf8(in_slice(set_id_ptr, set_id_len)).unwrap_or("");
-        match assembler.offer(set_id, in_slice(blob_ptr, blob_len)) {
+    call(|| {
+        let out = Out::new(out_scheme_ptr, out_scheme_len)?;
+        let set_id = std::str::from_utf8(bytes(set_id_ptr, set_id_len)?)
+            .map_err(coded(ErrorCode::InvalidArgument))?;
+        let blob = bytes(blob_ptr, blob_len)?;
+        with(ptr, |assembler| match assembler.offer(set_id, blob) {
             SchemeOffer::Updated(update) => {
-                if !out_scheme_ptr.is_null() && !out_scheme_len.is_null() {
-                    write_buf(update.scheme, out_scheme_ptr, out_scheme_len);
-                }
+                out.write(update.scheme)?;
                 if !out_initial.is_null() {
                     unsafe { *out_initial = update.initial };
                 }
-                2
+                Ok(2)
             }
-            SchemeOffer::Consumed => 1,
-            SchemeOffer::NotScheme => 0,
-        }
+            SchemeOffer::Consumed => Ok(1),
+            SchemeOffer::NotScheme => Ok(0),
+        })
     })
 }
 
@@ -476,67 +269,44 @@ pub unsafe extern "C" fn bm_scheme_assembler_current(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        let Some(assembler) = assembler_mut(ptr) else {
-            return false;
-        };
-        match assembler.current() {
-            Some(bytes) => {
-                write_buf(bytes, out_ptr, out_len);
-                true
-            }
-            None => false,
-        }
+    call(|| {
+        let out = Out::new(out_ptr, out_len)?;
+        with(ptr, |assembler| match assembler.current() {
+            Some(scheme) => out.write(scheme).map(|()| true),
+            None => Ok(false),
+        })
     })
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_scheme_assembler_reset(ptr: *mut SchemeAssembler) {
-    catch_void(|| {
-        if let Some(assembler) = assembler_mut(ptr) {
+    call(|| {
+        with(ptr, |assembler| {
             assembler.reset();
-        }
+            Ok(())
+        })
     });
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bm_log_configure(level: i32, capacity: usize) -> bool {
-    catch_bool(|| {
-        let Some(level) = read_code(level, LogLevel::from_code) else {
-            return false;
-        };
-        crate::logging::install(crate::logging::LogConfig { level, capacity })
+    call(|| {
+        let level = LogLevel::from_code(level)?;
+        Ok(crate::logging::install(LogConfig { level, capacity }))
     })
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bm_log_set_level(level: i32) -> bool {
-    catch_bool(|| {
-        let Some(level) = read_code(level, LogLevel::from_code) else {
-            return false;
-        };
-        crate::logging::set_level(level);
-        true
+    succeeds(|| {
+        crate::logging::set_level(LogLevel::from_code(level)?);
+        Ok(())
     })
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_log_take(out_ptr: *mut *mut u8, out_len: *mut usize) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        match rmp_serde::to_vec_named(&crate::logging::take_logs()) {
-            Ok(buf) => {
-                write_buf(buf, out_ptr, out_len);
-                true
-            }
-            Err(_) => false,
-        }
-    })
+    succeeds(|| Out::new(out_ptr, out_len)?.pack(&crate::logging::take_logs()))
 }
 
 /// Reads a frame into a msgpack encoded WireView. Engine free: it allocates no
@@ -549,27 +319,11 @@ pub unsafe extern "C" fn bm_inspect_wire(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        let view = match crate::inspect::inspect(in_slice(data_ptr, data_len)) {
-            Ok(v) => v,
-            Err(e) => {
-                crate::set_last_error(e);
-                return false;
-            }
-        };
-        match rmp_serde::to_vec_named(&view) {
-            Ok(buf) => {
-                write_buf(buf, out_ptr, out_len);
-                true
-            }
-            Err(e) => {
-                crate::set_last_error(e);
-                false
-            }
-        }
+    succeeds(|| {
+        let out = Out::new(out_ptr, out_len)?;
+        let view = crate::inspect::inspect(bytes(data_ptr, data_len)?)
+            .map_err(coded(ErrorCode::BadMessage))?;
+        out.pack(&view)
     })
 }
 
@@ -581,37 +335,11 @@ pub unsafe extern "C" fn bm_build_wire(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        let view: crate::inspect::WireView =
-            match rmp_serde::from_slice(in_slice(view_ptr, view_len)) {
-                Ok(v) => v,
-                Err(e) => {
-                    crate::set_last_error(e);
-                    return false;
-                }
-            };
-        match crate::inspect::build(view) {
-            Ok(buf) => {
-                write_buf(buf, out_ptr, out_len);
-                true
-            }
-            Err(e) => {
-                crate::set_last_error(e);
-                false
-            }
-        }
+    succeeds(|| {
+        let out = Out::new(out_ptr, out_len)?;
+        let view = unpack(view_ptr, view_len)?;
+        out.write(crate::inspect::build(view).map_err(coded(ErrorCode::Encode))?)
     })
-}
-
-fn framer_mut<'a>(ptr: *mut Framer) -> Option<&'a mut Framer> {
-    if ptr.is_null() {
-        None
-    } else {
-        Some(unsafe { &mut *ptr })
-    }
 }
 
 /// The longest message the library will accept, for callers that want to pass
@@ -625,22 +353,18 @@ pub extern "C" fn bm_max_message_len() -> usize {
 /// the library ceiling is clamped to it.
 #[unsafe(no_mangle)]
 pub extern "C" fn bm_framer_new(max_len: usize) -> *mut Framer {
-    catch_ptr(|| Box::into_raw(Box::new(Framer::with_max_len(max_len))))
+    call(|| Ok(into_handle(Framer::with_max_len(max_len))))
 }
 
 /// The limit this framer was created with.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_framer_max_len(ptr: *mut Framer) -> usize {
-    catch_usize(|| framer_mut(ptr).map_or(0, |f| f.max_len()))
+    call(|| with(ptr, |framer| Ok(framer.max_len())))
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_framer_free(ptr: *mut Framer) {
-    catch_void(|| {
-        if !ptr.is_null() {
-            drop(unsafe { Box::from_raw(ptr) });
-        }
-    })
+    free(ptr);
 }
 
 /// Feeds stream bytes and writes back every completed message, msgpack encoded
@@ -653,40 +377,26 @@ pub unsafe extern "C" fn bm_framer_feed(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        let Some(framer) = framer_mut(ptr) else {
-            return false;
-        };
-        let messages = match framer.feed(in_slice(data_ptr, data_len)) {
-            Ok(m) => m,
-            Err(e) => {
-                crate::set_last_error(e);
-                return false;
-            }
-        };
-        match rmp_serde::to_vec_named(&messages) {
-            Ok(buf) => {
-                write_buf(buf, out_ptr, out_len);
-                true
-            }
-            Err(e) => {
-                crate::set_last_error(e);
-                false
-            }
-        }
+    succeeds(|| {
+        let out = Out::new(out_ptr, out_len)?;
+        let data = bytes(data_ptr, data_len)?;
+        with(ptr, |framer| {
+            let messages = framer
+                .feed(data)
+                .map_err(coded(ErrorCode::MessageTooLong))?;
+            out.pack(&messages)
+        })
     })
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_framer_reset(ptr: *mut Framer) {
-    catch_void(|| {
-        if let Some(framer) = framer_mut(ptr) {
+    call(|| {
+        with(ptr, |framer| {
             framer.reset();
-        }
-    })
+            Ok(())
+        })
+    });
 }
 
 /// Writes a message with the length prefix a stream transport needs.
@@ -697,33 +407,15 @@ pub unsafe extern "C" fn bm_frame(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        write_buf(
-            crate::link::framing::frame(in_slice(data_ptr, data_len)),
-            out_ptr,
-            out_len,
-        );
-        true
+    succeeds(|| {
+        let out = Out::new(out_ptr, out_len)?;
+        out.write(crate::link::framing::frame(bytes(data_ptr, data_len)?))
     })
-}
-
-fn handshaker_mut<'a>(ptr: *mut Handshaker) -> Option<&'a mut Handshaker> {
-    if ptr.is_null() {
-        None
-    } else {
-        Some(unsafe { &mut *ptr })
-    }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bm_handshaker_new(role: i32) -> *mut Handshaker {
-    catch_ptr(|| match read_code(role, LinkRole::from_code) {
-        Some(role) => Box::into_raw(Box::new(Handshaker::new(role))),
-        None => std::ptr::null_mut(),
-    })
+    call(|| Ok(into_handle(Handshaker::new(LinkRole::from_code(role)?))))
 }
 
 #[unsafe(no_mangle)]
@@ -736,33 +428,19 @@ pub extern "C" fn bm_handshaker_new_with_version(
     minimum_minor: u8,
     minimum_build: u16,
 ) -> *mut Handshaker {
-    catch_ptr(|| match read_code(role, LinkRole::from_code) {
-        Some(role) => {
-            let local = crate::codec::externals::handshake::Handshake::new(
-                crate::codec::externals::bm_version::BMVersion::new(
-                    current_major,
-                    current_minor,
-                    current_build,
-                ),
-                crate::codec::externals::bm_version::BMVersion::new(
-                    minimum_major,
-                    minimum_minor,
-                    minimum_build,
-                ),
-            );
-            Box::into_raw(Box::new(Handshaker::with_version(role, local)))
-        }
-        None => std::ptr::null_mut(),
+    call(|| {
+        let local = Handshake::new(
+            BMVersion::new(current_major, current_minor, current_build),
+            BMVersion::new(minimum_major, minimum_minor, minimum_build),
+        );
+        let role = LinkRole::from_code(role)?;
+        Ok(into_handle(Handshaker::with_version(role, local)))
     })
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_handshaker_free(ptr: *mut Handshaker) {
-    catch_void(|| {
-        if !ptr.is_null() {
-            drop(unsafe { Box::from_raw(ptr) });
-        }
-    })
+    free(ptr);
 }
 
 /// Writes what to send now that the connection is up. An empty result means
@@ -773,19 +451,11 @@ pub unsafe extern "C" fn bm_handshaker_on_connect(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        let Some(handshaker) = handshaker_mut(ptr) else {
-            return false;
-        };
-        write_buf(
-            handshaker.on_connect().unwrap_or_default(),
-            out_ptr,
-            out_len,
-        );
-        true
+    succeeds(|| {
+        let out = Out::new(out_ptr, out_len)?;
+        with(ptr, |handshaker| {
+            out.write(handshaker.on_connect().unwrap_or_default())
+        })
     })
 }
 
@@ -798,85 +468,54 @@ pub unsafe extern "C" fn bm_handshaker_on_message(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        let Some(handshaker) = handshaker_mut(ptr) else {
-            return false;
-        };
-        let outcome = handshaker.on_message(in_slice(data_ptr, data_len));
-        match rmp_serde::to_vec_named(&outcome) {
-            Ok(buf) => {
-                write_buf(buf, out_ptr, out_len);
-                true
-            }
-            Err(e) => {
-                crate::set_last_error(e);
-                false
-            }
-        }
+    succeeds(|| {
+        let out = Out::new(out_ptr, out_len)?;
+        let data = bytes(data_ptr, data_len)?;
+        with(ptr, |handshaker| out.pack(&handshaker.on_message(data)))
     })
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_handshaker_is_complete(ptr: *mut Handshaker) -> bool {
-    catch_bool(|| handshaker_mut(ptr).is_some_and(|h| h.is_complete()))
+    call(|| with(ptr, |handshaker| Ok(handshaker.is_complete())))
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_handshaker_reset(ptr: *mut Handshaker) {
-    catch_void(|| {
-        if let Some(handshaker) = handshaker_mut(ptr) {
+    call(|| {
+        with(ptr, |handshaker| {
             handshaker.reset();
-        }
-    })
+            Ok(())
+        })
+    });
 }
 
 /// Whether these bytes open a cross domain policy request.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_is_policy_request(data_ptr: *const u8, data_len: usize) -> bool {
-    catch_bool(|| crate::link::crossdomain::is_policy_request(in_slice(data_ptr, data_len)))
+    call(|| {
+        Ok(crate::link::crossdomain::is_policy_request(bytes(
+            data_ptr, data_len,
+        )?))
+    })
 }
 
 /// Writes the policy response to send back, NUL terminator included.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_policy_response(out_ptr: *mut *mut u8, out_len: *mut usize) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        write_buf(
-            crate::link::crossdomain::RESPONSE.to_vec(),
-            out_ptr,
-            out_len,
-        );
-        true
-    })
-}
-
-fn sniffer_mut<'a>(ptr: *mut Sniffer) -> Option<&'a mut Sniffer> {
-    if ptr.is_null() {
-        None
-    } else {
-        Some(unsafe { &mut *ptr })
-    }
+    succeeds(|| Out::new(out_ptr, out_len)?.write(crate::link::crossdomain::RESPONSE.to_vec()))
 }
 
 /// Creates a sniffer that watches the head of one connection for a policy
 /// request, for transports that hand over bytes rather than let them be peeked.
 #[unsafe(no_mangle)]
 pub extern "C" fn bm_policy_sniffer_new() -> *mut Sniffer {
-    catch_ptr(|| Box::into_raw(Box::new(Sniffer::new())))
+    call(|| Ok(into_handle(Sniffer::new())))
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_policy_sniffer_free(ptr: *mut Sniffer) {
-    catch_void(|| {
-        if !ptr.is_null() {
-            drop(unsafe { Box::from_raw(ptr) });
-        }
-    })
+    free(ptr);
 }
 
 /// Offers the next bytes off the wire, writing back a msgpack encoded Sniff.
@@ -888,45 +527,32 @@ pub unsafe extern "C" fn bm_policy_sniffer_feed(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> bool {
-    catch_bool(|| {
-        if out_ptr.is_null() || out_len.is_null() {
-            return false;
-        }
-        let Some(sniffer) = sniffer_mut(ptr) else {
-            return false;
-        };
-        let sniff = sniffer.feed(in_slice(data_ptr, data_len));
-        match rmp_serde::to_vec_named(&sniff) {
-            Ok(buf) => {
-                write_buf(buf, out_ptr, out_len);
-                true
-            }
-            Err(e) => {
-                crate::set_last_error(e);
-                false
-            }
-        }
+    succeeds(|| {
+        let out = Out::new(out_ptr, out_len)?;
+        let data = bytes(data_ptr, data_len)?;
+        with(ptr, |sniffer| out.pack(&sniffer.feed(data)))
     })
 }
 
 /// Whether the answer is still open. Once it is not, bytes can go straight on.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_policy_sniffer_is_watching(ptr: *mut Sniffer) -> bool {
-    catch_bool(|| sniffer_mut(ptr).is_some_and(|s| s.is_watching()))
+    call(|| with(ptr, |sniffer| Ok(sniffer.is_watching())))
 }
 
 /// Whether the connection that just dropped was one we hung up on after
 /// answering. Watches again either way.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_policy_sniffer_hung_up(ptr: *mut Sniffer) -> bool {
-    catch_bool(|| sniffer_mut(ptr).is_some_and(|s| s.hung_up()))
+    call(|| with(ptr, |sniffer| Ok(sniffer.hung_up())))
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_policy_sniffer_reset(ptr: *mut Sniffer) {
-    catch_void(|| {
-        if let Some(sniffer) = sniffer_mut(ptr) {
+    call(|| {
+        with(ptr, |sniffer| {
             sniffer.reset();
-        }
-    })
+            Ok(())
+        })
+    });
 }

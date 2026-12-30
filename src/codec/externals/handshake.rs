@@ -15,7 +15,7 @@
 */
 
 use super::bm_version::BMVersion;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use crate::engine::cffi::{call, fill};
 
 pub const CURRENT_MAJOR: u8 = 1;
 pub const CURRENT_MINOR: u8 = 7;
@@ -105,17 +105,12 @@ pub unsafe extern "C" fn bm_handshake_bytes(
     out_ptr: *mut u8,
     out_len: usize,
 ) -> usize {
-    catch_unwind(AssertUnwindSafe(|| {
-        if out_ptr.is_null() || out_len < 12 {
-            return 0usize;
-        }
-        let current = BMVersion::new(cur_major, cur_minor, cur_build);
-        let minimum = BMVersion::new(min_major, min_minor, min_build);
-        let bytes = handshake_bytes(Some(current), Some(minimum));
-        unsafe {
-            std::ptr::copy_nonoverlapping(bytes.as_ptr(), out_ptr, 12);
-        }
-        12usize
-    }))
-    .unwrap_or(0)
+    call(|| {
+        let bytes = handshake_bytes(
+            Some(BMVersion::new(cur_major, cur_minor, cur_build)),
+            Some(BMVersion::new(min_major, min_minor, min_build)),
+        );
+        fill(&bytes, out_ptr, out_len)?;
+        Ok(bytes.len())
+    })
 }
