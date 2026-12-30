@@ -17,7 +17,10 @@ impl TouchSet {
 
     pub fn read_from<B: AsRef<[u8]>>(input: &mut BMStream<B>) -> Result<Self> {
         let count = input.read_int()?;
-        let mut touches = Vec::with_capacity(count as usize);
+        if count < 0 {
+            return Err("negative touch count".into());
+        }
+        let mut touches = Vec::with_capacity((count as usize).min(32));
         for _ in 0..count {
             touches.push(Touch::read_from(input)?);
         }
@@ -50,5 +53,21 @@ impl TouchSet {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_count_the_message_cannot_hold_is_refused_before_memory_is_set_aside() {
+        for count in [i32::MAX, 1_000_000, 1, -1, i32::MIN] {
+            let bytes = count.to_le_bytes();
+            assert!(
+                TouchSet::read_from(&mut BMStream::view(&bytes)).is_err(),
+                "a set claiming {count} touches and holding none was taken"
+            );
+        }
     }
 }

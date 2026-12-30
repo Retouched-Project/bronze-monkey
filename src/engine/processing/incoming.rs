@@ -258,43 +258,37 @@ impl Engine {
     }
 
     fn handle_chunk(&mut self, device_id: String, chunk: BMByteChunk, out: &mut ProcessOutput) {
-        let set_id = chunk.set_id.clone();
+        let BMByteChunk { set_id, data, .. } = chunk;
+        let (Ok(start), Ok(total)) = (
+            usize::try_from(chunk.start_byte),
+            usize::try_from(chunk.total_size),
+        ) else {
+            log::warn!("ignoring a chunk of '{set_id}' with a negative position or size");
+            return;
+        };
 
-        let buffer = self
-            .state
-            .chunk_buffers
-            .entry(set_id.clone())
-            .or_insert_with(|| vec![0u8; chunk.total_size as usize]);
-
-        if buffer.len() < chunk.total_size as usize {
-            buffer.resize(chunk.total_size as usize, 0);
-        }
-
-        let start = chunk.start_byte as usize;
-        let end = start + chunk.chunk_size as usize;
-        if end <= buffer.len() {
-            buffer[start..end].copy_from_slice(&chunk.data);
-        } else {
-            log::error!(
-                "chunk out of bounds: {}..{} (total {})",
-                start,
-                end,
-                buffer.len()
-            );
+        let held = match self.state.chunk_buffers.get(&set_id) {
+            Some(buffer) if start > 0 => buffer.len(),
+            _ => 0,
+        };
+        let end = start.saturating_add(data.len());
+        if start > held || end > total {
+            log::warn!("ignoring bytes {start}..{end} of '{set_id}', having {held} of {total}");
             return;
         }
 
-        let current = end as u32;
-        let total = chunk.total_size as u32;
+        let buffer = self.state.chunk_buffers.entry(set_id.clone()).or_default();
+        buffer.resize(held.max(end), 0);
+        buffer[start..end].copy_from_slice(&data);
 
         out.events.push(Event::ChunkProgress {
             device_id: device_id.clone(),
             set_id: set_id.clone(),
-            current,
-            total,
+            current: end as u32,
+            total: total as u32,
         });
 
-        if current >= total
+        if end == total
             && let Some(blob) = self.state.chunk_buffers.remove(&set_id)
         {
             out.events.push(Event::ChunkComplete {
@@ -780,6 +774,87 @@ mod tests {
             address_of(&eng, "game").map(|a| a.unreliable_port),
             Some(9049),
             "the ack observed this port, the list only claims one"
+        );
+    }
+
+    fn chunk(start_byte: i32, total_size: i32, data: &[u8]) -> Vec<u8> {
+        let mut message = BMStream::new();
+        Object::BMByteChunk(BMByteChunk {
+            set_id: "controlScheme".to_string(),
+            start_byte,
+            chunk_size: data.len() as i32,
+            total_size,
+            data: data.to_vec(),
+        })
+        .encode_with_marker(&mut message)
+        .unwrap();
+        crate::engine::protocol::serialize_message(&BMPacket {
+            device_type: DeviceType::Unity,
+            device_id: "game".to_string(),
+            message: Some(message.into_inner()),
+            ..Default::default()
+        })
+        .unwrap()
+    }
+
+    /// Feeds chunks to one engine and returns every set it called whole.
+    fn sets_from(chunks: &[Vec<u8>]) -> Vec<Vec<u8>> {
+        let mut eng = controller_knowing("game");
+        chunks
+            .iter()
+            .flat_map(|c| eng.process_incoming(c, &Arrival::default()).events)
+            .filter_map(|e| match e {
+                Event::ChunkComplete { blob, .. } => Some(blob),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_set_is_whole_once_its_last_byte_is_in() {
+        assert_eq!(
+            sets_from(&[chunk(0, 5, b"ab"), chunk(2, 5, b"cd"), chunk(4, 5, b"e")]),
+            [b"abcde"]
+        );
+        assert_eq!(sets_from(&[chunk(0, 0, b"")]), [b""]);
+        assert!(sets_from(&[chunk(0, 5, b"ab"), chunk(2, 5, b"cd")]).is_empty());
+    }
+
+    #[test]
+    fn a_chunk_that_makes_no_sense_costs_only_itself() {
+        let odd = [
+            chunk(0, -1, b""),
+            chunk(0, i32::MAX, b""),
+            chunk(-1, 5, b"x"),
+            chunk(i32::MIN, i32::MIN, b"x"),
+            chunk(i32::MAX, i32::MAX, b"x"),
+            chunk(3, 5, b"xy"),
+        ];
+        for bad in odd {
+            let whole = [bad, chunk(0, 5, b"abc"), chunk(3, 5, b"de")];
+            assert_eq!(sets_from(&whole), [b"abcde"]);
+        }
+
+        let past_the_end = [chunk(0, 5, b"abc"), chunk(3, 5, b"xyz"), chunk(3, 5, b"de")];
+        assert_eq!(sets_from(&past_the_end), [b"abcde"]);
+    }
+
+    #[test]
+    fn a_set_claiming_a_huge_size_takes_only_what_arrived() {
+        let mut eng = controller_knowing("game");
+        eng.process_incoming(&chunk(0, i32::MAX, b"abc"), &Arrival::default());
+        assert!(eng.state.chunk_buffers["controlScheme"].capacity() < 1024);
+    }
+
+    #[test]
+    fn a_set_sent_again_leaves_nothing_of_the_first_try() {
+        assert_eq!(
+            sets_from(&[
+                chunk(0, 9, b"abcdefg"),
+                chunk(0, 3, b"x"),
+                chunk(1, 3, b"yz")
+            ]),
+            [b"xyz"]
         );
     }
 
