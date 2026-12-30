@@ -28,6 +28,15 @@ use std::os::raw::c_char;
 #[cfg(not(target_arch = "wasm32"))]
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+const _: () = {
+    const fn usable_from_any_thread<T: Send + Sync>() {}
+    usable_from_any_thread::<engine::Engine>();
+    usable_from_any_thread::<controls::assembler::SchemeAssembler>();
+    usable_from_any_thread::<link::Framer>();
+    usable_from_any_thread::<link::Handshaker>();
+    usable_from_any_thread::<link::crossdomain::Sniffer>();
+};
+
 thread_local! {
     static LAST_ERROR: RefCell<Option<CString>> = const { RefCell::new(None) };
 }
