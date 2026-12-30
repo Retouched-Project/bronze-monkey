@@ -7,6 +7,9 @@ use std::io::{Cursor, Read, Write};
 
 pub(crate) const MAX_NESTING_DEPTH: usize = 64;
 
+/// Longest text allowed by BM in bytes.
+const MAX_TEXT_LEN: usize = i16::MAX as usize;
+
 pub struct BMStream<B = Vec<u8>> {
     cursor: Cursor<B>,
     depth: usize,
@@ -136,8 +139,53 @@ impl<B: AsRef<[u8]>> BMStream<B> {
         }
         let mut buf = vec![0u8; len];
         self.cursor.read_exact(&mut buf)?;
-        Ok(String::from_utf8(buf)?)
+        Ok(text_from(buf))
     }
+}
+
+fn text_from(bytes: Vec<u8>) -> String {
+    let bytes = match String::from_utf8(bytes) {
+        Ok(text) => return text,
+        Err(e) => e.into_bytes(),
+    };
+
+    let mut text = String::with_capacity(bytes.len());
+    let mut unread = 0;
+    let mut at = 0;
+    while at < bytes.len() {
+        let Some(character) = split_pair(&bytes[at..]) else {
+            at += 1;
+            continue;
+        };
+        text.push_str(&String::from_utf8_lossy(&bytes[unread..at]));
+        text.push(character);
+        at += SPLIT_PAIR_LEN;
+        unread = at;
+    }
+    text.push_str(&String::from_utf8_lossy(&bytes[unread..]));
+    // U+FFFD is longer than the byte it stands for, and a name too long to
+    // write again would take down every list it belongs in.
+    text.truncate(text.floor_char_boundary(MAX_TEXT_LEN));
+    text
+}
+
+const SPLIT_PAIR_LEN: usize = 6;
+
+fn split_pair(bytes: &[u8]) -> Option<char> {
+    let &[
+        0xED,
+        a @ 0xA0..=0xAF,
+        b @ 0x80..=0xBF,
+        0xED,
+        c @ 0xB0..=0xBF,
+        d @ 0x80..=0xBF,
+        ..,
+    ] = bytes
+    else {
+        return None;
+    };
+    let half = |x: u8, y: u8| 0xD000 | u16::from(x & 0x3F) << 6 | u16::from(y & 0x3F);
+    char::decode_utf16([half(a, b), half(c, d)]).next()?.ok()
 }
 
 impl BMStream<Vec<u8>> {
@@ -178,7 +226,7 @@ impl BMStream<Vec<u8>> {
 
     pub fn write_utf(&mut self, s: &str) -> Result<()> {
         let bytes = s.as_bytes();
-        if bytes.len() > i16::MAX as usize {
+        if bytes.len() > MAX_TEXT_LEN {
             return Err("UTF string too long".into());
         }
         self.write_short(bytes.len() as i16)?;
@@ -229,6 +277,74 @@ mod tests {
         assert_eq!(bytes, vec![0x00, 0x00]);
         let mut r = BMStream::view(&bytes);
         assert_eq!(r.read_utf().unwrap(), "");
+    }
+
+    fn read_text(bytes: &[u8]) -> String {
+        let mut w = BMStream::new();
+        w.write_short(bytes.len() as i16).unwrap();
+        w.write_bytes(bytes).unwrap();
+        w.write_int(7).unwrap();
+        let bytes = w.into_inner();
+
+        let mut r = BMStream::view(&bytes);
+        let text = r.read_utf().expect("text is never a reason to give up");
+        assert_eq!(r.read_int().unwrap(), 7, "what follows the text moved");
+        text
+    }
+
+    /// Every character as its 16 bit halves, each written on its own.
+    fn split_halves(text: &str) -> Vec<u8> {
+        text.encode_utf16()
+            .flat_map(|half| match half {
+                0..=0x7F => vec![half as u8],
+                0x80..=0x7FF => vec![(half >> 6) as u8 | 0xC0, (half & 0x3F) as u8 | 0x80],
+                _ => vec![
+                    (half >> 12) as u8 | 0xE0,
+                    (half >> 6 & 0x3F) as u8 | 0x80,
+                    (half & 0x3F) as u8 | 0x80,
+                ],
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_emoji_reads_the_same_whole_or_in_halves() {
+        assert_eq!(split_halves("\u{1F600}"), b"\xED\xA0\xBD\xED\xB8\x80");
+
+        for text in [
+            "\u{1F600}",
+            "Dave\u{1F600}",
+            "\u{1F600}\u{1F680}D\u{e0}v\u{e9} \u{65e5}\u{672c}",
+            "\u{10000}\u{10FFFF}",
+            "plain",
+        ] {
+            assert_eq!(read_text(&split_halves(text)), text);
+            assert_eq!(read_text(text.as_bytes()), text);
+        }
+    }
+
+    #[test]
+    fn text_that_cannot_be_read_costs_only_the_characters_it_spoils() {
+        assert_eq!(read_text(b"D\xE9v"), "D\u{FFFD}v");
+        assert_eq!(
+            read_text(b"\xFFa\xED\xA0\xBD\xED\xB8\x80b\xFF"),
+            "\u{FFFD}a\u{1F600}b\u{FFFD}"
+        );
+
+        // One half without the other names no character.
+        for lone in [&b"a\xED\xA0\xBDb"[..], b"a\xED\xB8\x80b"] {
+            let text = read_text(lone);
+            assert!(text.starts_with("a\u{FFFD}") && text.ends_with("\u{FFFD}b"));
+        }
+    }
+
+    #[test]
+    fn text_that_was_read_can_always_be_written_again() {
+        for length in [MAX_TEXT_LEN / 3, MAX_TEXT_LEN / 3 + 1, MAX_TEXT_LEN] {
+            let text = read_text(&vec![0xFF; length]);
+            assert!(text.chars().all(|c| c == '\u{FFFD}'));
+            BMStream::new().write_utf(&text).unwrap();
+        }
     }
 
     #[test]
