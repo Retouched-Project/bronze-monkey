@@ -16,6 +16,9 @@ use wasm_bindgen::JsValue;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(typescript_custom_section)]
+const TYPES: &str = include_str!("wasm.d.ts");
+
+#[wasm_bindgen(typescript_custom_section)]
 const ERROR_TYPE: &str = "\
 /**
  * What every call throws when the library refuses it. Treat anything else as a
@@ -103,6 +106,7 @@ impl SchemeAssemblerWasm {
         }
     }
 
+    #[wasm_bindgen(unchecked_return_type = "SchemeOffer")]
     pub fn offer(&mut self, set_id: &str, blob: &[u8]) -> Result<JsValue, CodedError> {
         to_js(&self.inner.offer(set_id, blob))
     }
@@ -116,7 +120,7 @@ impl SchemeAssemblerWasm {
     }
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(unchecked_return_type = "VersionInfo")]
 pub fn version_info() -> Result<JsValue, CodedError> {
     to_js(&crate::version::version_info())
 }
@@ -140,7 +144,7 @@ pub fn set_log_level(
     Ok(())
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(unchecked_return_type = "LogDrain")]
 pub fn take_logs() -> Result<JsValue, CodedError> {
     to_js(&crate::logging::take_logs())
 }
@@ -170,34 +174,42 @@ pub struct BmEngineWasm {
 #[wasm_bindgen]
 impl BmEngineWasm {
     #[wasm_bindgen(constructor)]
-    pub fn new(device: JsValue) -> Result<BmEngineWasm, CodedError> {
+    pub fn new(
+        #[wasm_bindgen(unchecked_param_type = "DeviceCore")] device: JsValue,
+    ) -> Result<BmEngineWasm, CodedError> {
         let device: DeviceCore = from_js(device)?;
         let inner = crate::engine::processing::Engine::new(device)?;
         Ok(Self { inner })
     }
 
     /// Everything this engine is told about itself, all at once.
-    pub fn configure(&mut self, config: JsValue) -> Result<(), CodedError> {
+    pub fn configure(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "EngineConfig")] config: JsValue,
+    ) -> Result<(), CodedError> {
         let config: EngineConfig = from_js(config)?;
         Ok(self.inner.configure(config)?)
     }
 
     /// Everyone waiting to be let in, for a caller that draws them rather than
     /// answering the moment they arrive.
+    #[wasm_bindgen(unchecked_return_type = "BMRegistryInfo[]")]
     pub fn pending_registrations(&self) -> Result<JsValue, CodedError> {
         to_js(&self.inner.pending_registrations())
     }
 
+    #[wasm_bindgen(unchecked_return_type = "DeviceRecord[]")]
     pub fn get_registry(&self) -> Result<JsValue, CodedError> {
         to_js(&self.inner.registry().snapshot())
     }
 
     /// `arrival` is whatever the transport knows about where the bytes came
     /// from. A relayed transport has nothing to say and passes nothing.
+    #[wasm_bindgen(unchecked_return_type = "ProcessOutput")]
     pub fn process_incoming(
         &mut self,
         data: &[u8],
-        arrival: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "Arrival")] arrival: JsValue,
     ) -> Result<JsValue, CodedError> {
         let arrival: Arrival = if arrival.is_undefined() || arrival.is_null() {
             Arrival::default()
@@ -209,6 +221,7 @@ impl BmEngineWasm {
 
     /// Tells the engine what time it is, in milliseconds on any monotonic
     /// clock the caller prefers.
+    #[wasm_bindgen(unchecked_return_type = "ProcessOutput")]
     pub fn handle_time(&mut self, now_ms: f64) -> Result<JsValue, CodedError> {
         to_js(&self.inner.handle_time(whole_ms(now_ms)?))
     }
@@ -217,7 +230,12 @@ impl BmEngineWasm {
     /// since left is not an error and comes back as no outgoings at all.
     /// `now_ms` is the caller's clock, on whatever monotonic scale it keeps.
     /// A caller that passes nothing is never held back.
-    pub fn emit(&mut self, command: JsValue, now_ms: Option<f64>) -> Result<JsValue, CodedError> {
+    #[wasm_bindgen(unchecked_return_type = "ProcessOutput")]
+    pub fn emit(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Command")] command: JsValue,
+        now_ms: Option<f64>,
+    ) -> Result<JsValue, CodedError> {
         let command: Command = from_js(command)?;
         let now_ms = now_ms.map(whole_ms).transpose()?;
         to_js(&self.inner.emit(command, now_ms)?)
@@ -235,14 +253,16 @@ impl BmEngineWasm {
 /// Reads a frame into its described form. Engine free: it allocates no sequence
 /// numbers and needs no registered device, so it can run alongside a live
 /// session without disturbing it.
-#[wasm_bindgen]
+#[wasm_bindgen(unchecked_return_type = "WireView")]
 pub fn inspect_wire(data: &[u8]) -> Result<JsValue, CodedError> {
     to_js(&crate::inspect::inspect(data).map_err(coded(ErrorCode::BadMessage))?)
 }
 
 /// Serializes a described frame into wire bytes.
 #[wasm_bindgen]
-pub fn build_wire(view: JsValue) -> Result<Vec<u8>, CodedError> {
+pub fn build_wire(
+    #[wasm_bindgen(unchecked_param_type = "WireView")] view: JsValue,
+) -> Result<Vec<u8>, CodedError> {
     crate::inspect::build(from_js(view)?).map_err(coded(ErrorCode::Encode))
 }
 
@@ -271,6 +291,7 @@ impl FramerWasm {
     }
 
     /// Adds bytes and returns every message they completed.
+    #[wasm_bindgen(unchecked_return_type = "Uint8Array[]")]
     pub fn feed(&mut self, data: &[u8]) -> Result<js_sys::Array, CodedError> {
         let messages = self
             .inner
@@ -368,7 +389,7 @@ impl HandshakerWasm {
         self.inner.on_connect().unwrap_or_default()
     }
 
-    #[wasm_bindgen(js_name = onMessage)]
+    #[wasm_bindgen(js_name = onMessage, unchecked_return_type = "HandshakeOutcome")]
     pub fn on_message(&mut self, data: &[u8]) -> Result<JsValue, CodedError> {
         to_js(&self.inner.on_message(data))
     }
@@ -412,6 +433,7 @@ impl PolicySnifferWasm {
     }
 
     /// Offers the next bytes off the wire.
+    #[wasm_bindgen(unchecked_return_type = "Sniff")]
     pub fn feed(&mut self, data: &[u8]) -> Result<JsValue, CodedError> {
         to_js(&self.inner.feed(data))
     }

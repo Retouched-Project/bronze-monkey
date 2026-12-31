@@ -10,6 +10,7 @@ use crate::devices::device_core::DeviceCore;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all = "camelCase"))]
 pub struct BMRegistryInfo {
     pub slot_id: i16,

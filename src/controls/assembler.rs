@@ -3,17 +3,20 @@
 
 use crate::controls::parser::BMApplicationSchemeParser;
 use crate::controls::{CONTROL_SCHEME_SET_ID, ControlScheme, UPDATE_SCHEME_SET_ID, merge};
+use crate::types::bytes::Bytes;
 use prost::Message;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct SchemeUpdate {
-    #[serde(with = "serde_bytes")]
+    #[serde(with = "Bytes")]
     pub scheme: Vec<u8>,
     pub initial: bool,
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(tag = "type")]
 pub enum SchemeOffer {
     Updated(SchemeUpdate),

@@ -8,6 +8,7 @@ use crate::codec::externals::registry;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct Acceleration {
     pub x: f64,
     pub y: f64,

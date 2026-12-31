@@ -15,10 +15,92 @@ from typing_extensions import NotRequired
 __version__: str
 MAX_MESSAGE_LEN: int
 
-class BMVersion(TypedDict):
-    major: int
-    minor: int
-    build: int
+class Error(Exception):
+    """What every call raises when the library refuses it.
+
+    Only the subclasses below are raised, one for each code.
+    """
+
+    code: ErrorCode
+
+class BMEnginePy:
+    def __init__(self, device: DeviceCore) -> None: ...
+    def configure(self, config: EngineConfig) -> None: ...
+    def pending_registrations(self) -> list[BMRegistryInfo]: ...
+    def get_registry(self) -> list[DeviceRecord]: ...
+    def process_incoming(
+        self, data: bytes, arrival: Arrival | None = None
+    ) -> ProcessOutput: ...
+    def handle_time(self, now_ms: int) -> ProcessOutput: ...
+    def emit(self, command: Command, now_ms: int | None = None) -> ProcessOutput: ...
+    def register_button_handlers(self, handlers: list[str]) -> None: ...
+    def clear_button_handlers(self) -> None: ...
+
+class SchemeAssemblerPy:
+    def __init__(self) -> None: ...
+    def offer(self, set_id: str, blob: bytes) -> SchemeOffer: ...
+    def current(self) -> bytes | None: ...
+    def reset(self) -> None: ...
+
+class FramerPy:
+    def __init__(self, max_len: int | None = None) -> None: ...
+    @property
+    def max_len(self) -> int: ...
+    def feed(self, data: bytes) -> list[bytes]: ...
+    def reset(self) -> None: ...
+    @property
+    def pending(self) -> int: ...
+
+class PolicySnifferPy:
+    def __init__(self) -> None: ...
+    def feed(self, data: bytes) -> Sniff: ...
+    @property
+    def is_watching(self) -> bool: ...
+    def hung_up(self) -> bool: ...
+    def reset(self) -> None: ...
+
+class HandshakerPy:
+    def __init__(
+        self,
+        role: LinkRole | int,
+        current: tuple[int, int, int] | None = None,
+        minimum: tuple[int, int, int] | None = None,
+    ) -> None: ...
+    def on_connect(self) -> bytes: ...
+    def on_message(self, data: bytes) -> HandshakeOutcome: ...
+    @property
+    def is_complete(self) -> bool: ...
+    def reset(self) -> None: ...
+
+def handshake(
+    current: tuple[int, int, int] | None = None,
+    minimum: tuple[int, int, int] | None = None,
+) -> bytes: ...
+def version_info() -> VersionInfo: ...
+def parse_control_scheme_xml(xml_data: str) -> bytes: ...
+def inspect_wire(data: bytes) -> WireView: ...
+def build_wire(view: WireView) -> bytes: ...
+def frame(message: bytes) -> bytes: ...
+def is_policy_request(data: bytes) -> bool: ...
+def policy_response() -> bytes: ...
+def configure_logging(level: LogLevel | int, capacity: int) -> bool: ...
+def set_log_level(level: LogLevel | int) -> None: ...
+def take_logs() -> LogDrain: ...
+def generate_device_id() -> str: ...
+def generate_app_id() -> str: ...
+
+# Everything below is generated from the Rust types. Do not edit by hand.
+# Run: UPDATE_BINDINGS=1 cargo test bindings
+
+class DeviceType(IntEnum):
+    Any = 0
+    Unity = 1
+    IPhone = 2
+    Flash = 3
+    Android = 4
+    Native = 5
+    Palm = 6
+    Server = 7
 
 class BMAddress(TypedDict):
     address: str
@@ -31,59 +113,72 @@ class DeviceCore(TypedDict):
     device_type: DeviceType | int
     address: NotRequired[BMAddress | None]
 
-class BMRegistryInfo(TypedDict):
-    slot_id: int
-    app_id: str
-    current_players: NotRequired[int | None]
-    max_players: NotRequired[int | None]
-    device: DeviceCore
-    device_address: BMAddress
+class EngineConfig(TypedDict):
+    server: NotRequired[bool]
+    """This can be used for games or controllers with a built-in server.
+    A server device must always serve, no matter what.
+    """
+    opens_sessions: NotRequired[bool]
+    """Whether the engine opens game sessions itself once a game acknowledges
+    the connection. Needs a screen, since it asks for a control scheme.
+    """
+    gyroscope: NotRequired[bool]
+    orientation: NotRequired[bool]
+    screen_width: NotRequired[int]
+    screen_height: NotRequired[int]
+    approves_registrations: NotRequired[bool]
+    """Whether a registry lets devices in without being asked."""
+    datagrams: NotRequired[bool]
+    """Whether the caller has an unreliable path it can write to. Leaving this
+    false means every message comes back framed for a stream, which every
+    peer accepts. It says nothing about owning a socket: a transport that
+    relays to one elsewhere still has the path.
+    """
+    max_chunk_bytes: NotRequired[int]
 
-class DeviceRecord(TypedDict):
-    core: DeviceCore
-    info: BMRegistryInfo | None
+class Arrival(TypedDict):
+    """What a transport knows about bytes it just received.
 
-class Rect(TypedDict):
-    left: float
-    top: float
-    width: float
-    height: float
+    Every field is optional: a transport that carries no addressing of its own
+    has nothing to say and leaves them all out.
+    """
+    source: NotRequired[str | None]
+    datagram: NotRequired[bool]
+    now_ms: NotRequired[int | None]
 
-class Screen(TypedDict):
-    width: int
-    height: int
+class ChannelType(IntEnum):
+    Broadcast = 0
+    Acceleration = 1
+    Touch = 2
+    Message = 3
+    String = 4
+    Bytes = 5
+    Gyro = 6
+    Orientation = 7
+    DPad = 8
 
-class Touch(TypedDict):
-    id: int
-    x: float
-    y: float
-    screen_width: int
-    screen_height: int
-    state: TouchState | int
-
-class PointerInput(TypedDict):
-    type: Literal["Pointer"]
-    id: int
-    x: float
-    y: float
-    phase: TouchPhase | int
-    screen_width: int
-    screen_height: int
-
-class CancelAllInput(TypedDict):
-    type: Literal["CancelAll"]
-
-TouchInput = Union[PointerInput, CancelAllInput]
+class BMReliability(IntEnum):
+    Unreliable = 0
+    ReliableUnordered = 1
+    ReliableOrdered = 2
 
 StringValue = TypedDict("StringValue", {"String": str})
+
 BoolValue = TypedDict("BoolValue", {"Bool": bool})
+
 I16Value = TypedDict("I16Value", {"I16": int})
+
 U16Value = TypedDict("U16Value", {"U16": int})
+
 I32Value = TypedDict("I32Value", {"I32": int})
+
 U32Value = TypedDict("U32Value", {"U32": int})
+
 F32Value = TypedDict("F32Value", {"F32": float})
+
 F64Value = TypedDict("F64Value", {"F64": float})
-ObjectValue = TypedDict("ObjectValue", {"Object": "Object"})
+
+ObjectValue = TypedDict("ObjectValue", {"Object": BMObject})
 
 Value = Union[
     StringValue,
@@ -100,34 +195,33 @@ Value = Union[
 class BMArray(TypedDict):
     items: list[Value]
 
-class BMInvoke(TypedDict):
-    id: int
-    method: str
-    return_method: NotRequired[str | None]
-    params: list[Value]
-
-class BMParameter(TypedDict):
-    value: Value
+class BMRegistryInfo(TypedDict):
+    slot_id: int
+    app_id: str
+    current_players: NotRequired[int | None]
+    max_players: NotRequired[int | None]
+    device: DeviceCore
+    device_address: BMAddress
 
 class Acceleration(TypedDict):
     x: float
     y: float
     z: float
 
-class BMGyro(TypedDict):
+class TouchState(IntEnum):
+    Began = 1
+    Moved = 2
+    Stationary = 3
+    Ended = 4
+    Cancelled = 5
+
+class Touch(TypedDict):
+    id: int
     x: float
     y: float
-    z: float
-
-class Orientation(TypedDict):
-    x: float
-    y: float
-    z: float
-    w: float
-
-class DPadUpdate(TypedDict):
-    x: int
-    y: int
+    screen_width: int
+    screen_height: int
+    state: TouchState | int
 
 class TouchSet(TypedDict):
     touches: list[Touch]
@@ -150,211 +244,74 @@ class BMByteChunk(TypedDict):
     total_size: int
     data: bytes
 
-Object = Union[
-    TypedDict("BMArrayObject", {"BMArray": BMArray}),
-    TypedDict("BMAddressObject", {"BMAddress": BMAddress}),
-    TypedDict("BMRegistryInfoObject", {"BMRegistryInfo": BMRegistryInfo}),
-    TypedDict("AccelerationObject", {"Acceleration": Acceleration}),
-    TypedDict("TouchSetObject", {"TouchSet": TouchSet}),
-    TypedDict("AckPacketObject", {"AckPacket": AckPacket}),
-    TypedDict("PingObject", {"Ping": Ping}),
-    TypedDict("StringLiteralObject", {"StringLiteral": StringLiteral}),
-    TypedDict("ShakeObject", {"Shake": None}),
-    TypedDict("BMByteChunkObject", {"BMByteChunk": BMByteChunk}),
-    TypedDict("BMGyroObject", {"BMGyro": BMGyro}),
-    TypedDict("OrientationObject", {"Orientation": Orientation}),
-    TypedDict("DPadUpdateObject", {"DPadUpdate": DPadUpdate}),
-    TypedDict("BMInvokeObject", {"BMInvoke": BMInvoke}),
-    TypedDict("BMParameterObject", {"BMParameter": BMParameter}),
+class BMGyro(TypedDict):
+    x: float
+    y: float
+    z: float
+
+class Orientation(TypedDict):
+    x: float
+    y: float
+    z: float
+    w: float
+
+class DPadUpdate(TypedDict):
+    x: int
+    y: int
+
+class BMInvoke(TypedDict):
+    id: int
+    method: str
+    return_method: NotRequired[str | None]
+    params: list[Value]
+
+BMArrayObject = TypedDict("BMArrayObject", {"BMArray": BMArray})
+
+BMAddressObject = TypedDict("BMAddressObject", {"BMAddress": BMAddress})
+
+BMRegistryInfoObject = TypedDict("BMRegistryInfoObject", {"BMRegistryInfo": BMRegistryInfo})
+
+AccelerationObject = TypedDict("AccelerationObject", {"Acceleration": Acceleration})
+
+TouchSetObject = TypedDict("TouchSetObject", {"TouchSet": TouchSet})
+
+AckPacketObject = TypedDict("AckPacketObject", {"AckPacket": AckPacket})
+
+PingObject = TypedDict("PingObject", {"Ping": Ping})
+
+StringLiteralObject = TypedDict("StringLiteralObject", {"StringLiteral": StringLiteral})
+
+ShakeObject = TypedDict("ShakeObject", {"Shake": None})
+
+BMByteChunkObject = TypedDict("BMByteChunkObject", {"BMByteChunk": BMByteChunk})
+
+BMGyroObject = TypedDict("BMGyroObject", {"BMGyro": BMGyro})
+
+OrientationObject = TypedDict("OrientationObject", {"Orientation": Orientation})
+
+DPadUpdateObject = TypedDict("DPadUpdateObject", {"DPadUpdate": DPadUpdate})
+
+BMInvokeObject = TypedDict("BMInvokeObject", {"BMInvoke": BMInvoke})
+
+BMParameterObject = TypedDict("BMParameterObject", {"BMParameter": Value})
+
+BMObject = Union[
+    BMArrayObject,
+    BMAddressObject,
+    BMRegistryInfoObject,
+    AccelerationObject,
+    TouchSetObject,
+    AckPacketObject,
+    PingObject,
+    StringLiteralObject,
+    ShakeObject,
+    BMByteChunkObject,
+    BMGyroObject,
+    OrientationObject,
+    DPadUpdateObject,
+    BMInvokeObject,
+    BMParameterObject,
 ]
-
-class EngineConfig(TypedDict, total=False):
-    server: bool
-    opens_sessions: bool
-    gyroscope: bool
-    orientation: bool
-    screen_width: int
-    screen_height: int
-    approves_registrations: bool
-    datagrams: bool
-    max_chunk_bytes: int
-
-class Arrival(TypedDict, total=False):
-    source: str | None
-    datagram: bool
-    now_ms: int | None
-
-class StreamVia(TypedDict):
-    type: Literal["Stream"]
-
-class DatagramVia(TypedDict):
-    type: Literal["Datagram"]
-    address: str
-    port: int
-
-Via = Union[StreamVia, DatagramVia]
-
-class Outgoing(TypedDict):
-    target_device_id: str
-    channel: ChannelType | int
-    reliability: BMReliability | int
-    via: Via
-    payload: bytes
-
-class ControlConfig(TypedDict):
-    touch_enabled: bool | None
-    accel_enabled: bool | None
-    gyro_enabled: bool | None
-    orientation_enabled: bool | None
-    touch_interval_ms: int | None
-    accel_interval_ms: int | None
-    gyro_interval_ms: int | None
-    orientation_interval_ms: int | None
-    control_mode: ControlMode | int | None
-    portal_id: str | None
-    return_app_id: str | None
-    start_string: str | None
-
-class ProcessOutput(TypedDict):
-    events: list[Event]
-    outgoings: list[Outgoing]
-    next_time_ms: int | None
-    next_send_ms: int | None
-
-class PassthroughOutcome(TypedDict):
-    type: Literal["Passthrough"]
-
-class ReceivedOutcome(TypedDict):
-    type: Literal["Received"]
-    current: BMVersion
-    minimum: BMVersion
-    check: VersionCheck | int
-    reply: bytes | None
-
-HandshakeOutcome = Union[PassthroughOutcome, ReceivedOutcome]
-
-class UpdatedOffer(TypedDict):
-    type: Literal["Updated"]
-    scheme: bytes
-    initial: bool
-
-class ConsumedOffer(TypedDict):
-    type: Literal["Consumed"]
-
-class NotSchemeOffer(TypedDict):
-    type: Literal["NotScheme"]
-
-SchemeOffer = Union[UpdatedOffer, ConsumedOffer, NotSchemeOffer]
-
-class WaitSniff(TypedDict):
-    type: Literal["Wait"]
-
-class AnswerSniff(TypedDict):
-    type: Literal["Answer"]
-
-class PassthroughSniff(TypedDict):
-    type: Literal["Passthrough"]
-    data: bytes
-
-Sniff = Union[WaitSniff, AnswerSniff, PassthroughSniff]
-
-class HandshakeView(TypedDict):
-    type: Literal["Handshake"]
-    current: BMVersion
-    minimum: BMVersion
-
-class PacketView(TypedDict, total=False):
-    type: Literal["Packet"]
-    sequence: int
-    channel: ChannelType | int
-    timestamp: float
-    rtt: float
-    packet_type: PacketType | int
-    device_type: DeviceType | int
-    device_id: str
-    device_name: str
-    message: Object | None
-
-WireView = Union[HandshakeView, PacketView]
-
-class LogRecord(TypedDict):
-    seq: int
-    level: LogLevel | int
-    target: str
-    message: str
-
-class LogDrain(TypedDict):
-    records: list[LogRecord]
-    dropped: int
-
-class VersionInfo(TypedDict):
-    library: str
-    sdk: str
-    sdk_minimum: str
-
-class DeviceType(IntEnum):
-    Any = 0
-    Unity = 1
-    IPhone = 2
-    Flash = 3
-    Android = 4
-    Native = 5
-    Palm = 6
-    Server = 7
-
-class PacketType(IntEnum):
-    Data = 0
-    Ping = 1
-    Ack = 2
-    Echo = 3
-    Analysis = 4
-    KeepAlive = 5
-
-class TouchState(IntEnum):
-    Began = 1
-    Moved = 2
-    Stationary = 3
-    Ended = 4
-    Cancelled = 5
-
-class ControlMode(IntEnum):
-    Game = 0
-    Text = 1
-    Nav = 2
-    Wait = 3
-
-class ChannelType(IntEnum):
-    Broadcast = 0
-    Acceleration = 1
-    Touch = 2
-    Message = 3
-    String = 4
-    Bytes = 5
-    Gyro = 6
-    Orientation = 7
-    DPad = 8
-
-class BMReliability(IntEnum):
-    Unreliable = 0
-    ReliableUnordered = 1
-    ReliableOrdered = 2
-
-class LinkRole(IntEnum):
-    Initiator = 0
-    Responder = 1
-
-class LogLevel(IntEnum):
-    Error = 1
-    Warn = 2
-    Info = 3
-    Debug = 4
-    Trace = 5
-
-class Sensor(IntEnum):
-    Touch = 0
-    Accel = 1
-    Gyro = 2
-    Orientation = 3
 
 class TouchPhase(IntEnum):
     Began = 1
@@ -362,49 +319,47 @@ class TouchPhase(IntEnum):
     Ended = 4
     Cancelled = 5
 
-class VersionCheck(IntEnum):
-    Compatible = 0
-    LocalTooOld = 1
-    RemoteTooOld = 2
+class PointerInput(TypedDict):
+    type: Literal["Pointer"]
+    id: int
+    x: float
+    y: float
+    phase: TouchPhase | int
+    screen_width: int
+    screen_height: int
 
-class ErrorCode(IntEnum):
-    InvalidArgument = 1
-    InvalidPayload = 2
-    DeviceIdRequired = 3
-    DeviceTypeRequired = 4
-    ScreenRequired = 5
-    ChunkSize = 6
-    EmptyTarget = 7
-    UnknownDevice = 8
-    NotRegistered = 9
-    Encode = 10
-    BadScheme = 11
-    BadMessage = 12
-    MessageTooLong = 13
-    Panicked = 14
+class CancelAllInput(TypedDict):
+    type: Literal["CancelAll"]
 
-class Error(Exception):
-    """What every call raises when the library refuses it.
+TouchInput = Union[
+    PointerInput,
+    CancelAllInput,
+]
 
-    Only the subclasses below are raised, one for each code.
+class Sensor(IntEnum):
+    Touch = 0
+    Accel = 1
+    Gyro = 2
+    Orientation = 3
+
+class ControlMode(IntEnum):
+    Game = 0
+    Text = 1
+    Nav = 2
+    Wait = 3
+
+class Screen(TypedDict):
+    width: int
+    height: int
+
+class Rect(TypedDict):
+    """A rectangle in design pixels, which is what a game thinks in. Normalised to
+    the fractions the wire carries when the object is added.
     """
-
-    code: ErrorCode
-
-class InvalidArgumentError(Error): ...
-class InvalidPayloadError(Error): ...
-class DeviceIdRequiredError(Error): ...
-class DeviceTypeRequiredError(Error): ...
-class ScreenRequiredError(Error): ...
-class ChunkSizeError(Error): ...
-class EmptyTargetError(Error): ...
-class UnknownDeviceError(Error): ...
-class NotRegisteredError(Error): ...
-class EncodeError(Error): ...
-class BadSchemeError(Error): ...
-class BadMessageError(Error): ...
-class MessageTooLongError(Error): ...
-class PanickedError(Error): ...
+    left: float
+    top: float
+    width: float
+    height: float
 
 class RawCommand(TypedDict):
     type: Literal["Raw"]
@@ -416,7 +371,7 @@ class RawCommand(TypedDict):
 class SendObjectCommand(TypedDict):
     type: Literal["SendObject"]
     target: str
-    object: Object
+    object: BMObject
     channel: NotRequired[ChannelType | int | None]
     reliability: NotRequired[BMReliability | int | None]
 
@@ -490,10 +445,10 @@ class DeclareTouchCommand(TypedDict):
     type: Literal["DeclareTouch"]
     enabled: bool
 
-class TouchEventCommand(TypedDict):
-    type: Literal["TouchEvent"]
+class TouchInputCommand(TypedDict):
+    type: Literal["TouchInput"]
     target: str
-    events: list[TouchInput]
+    inputs: list[TouchInput]
 
 class SendTouchCommand(TypedDict):
     type: Literal["SendTouch"]
@@ -813,7 +768,7 @@ Command = Union[
     ConnectToHostCommand,
     ReportConnectionFailedCommand,
     DeclareTouchCommand,
-    TouchEventCommand,
+    TouchInputCommand,
     SendTouchCommand,
     SendAccelCommand,
     SendGyroCommand,
@@ -866,6 +821,60 @@ Command = Union[
     PromptTrialUpsellCommand,
     WaitForNewHostCommand,
 ]
+
+class BMVersion(TypedDict):
+    major: int
+    minor: int
+    build: int
+
+class PacketType(IntEnum):
+    Data = 0
+    Ping = 1
+    Ack = 2
+    Echo = 3
+    Analysis = 4
+    KeepAlive = 5
+
+class HandshakeView(TypedDict):
+    type: Literal["Handshake"]
+    current: BMVersion
+    minimum: BMVersion
+
+class PacketView(TypedDict):
+    """A packet with its message left in decoded form."""
+    type: Literal["Packet"]
+    sequence: NotRequired[int]
+    channel: NotRequired[ChannelType | int]
+    timestamp: NotRequired[float]
+    rtt: NotRequired[float]
+    packet_type: NotRequired[PacketType | int]
+    device_type: NotRequired[DeviceType | int]
+    device_id: NotRequired[str]
+    device_name: NotRequired[str]
+    message: NotRequired[BMObject | None]
+
+# Anything that can arrive on a connection. Not every frame is a BMPacket:
+# the version handshake is length prefixed like one but carries two version
+# fields instead of an object, and it is the first thing either side sends.
+WireView = Union[
+    HandshakeView,
+    PacketView,
+]
+
+class LinkRole(IntEnum):
+    Initiator = 0
+    Responder = 1
+
+class LogLevel(IntEnum):
+    Error = 1
+    Warn = 2
+    Info = 3
+    Debug = 4
+    Trace = 5
+
+class DeviceRecord(TypedDict):
+    core: DeviceCore
+    info: BMRegistryInfo | None
 
 class PeerSeenEvent(TypedDict):
     type: Literal["PeerSeen"]
@@ -1003,8 +1012,20 @@ class CapabilitiesEvent(TypedDict):
     gyroscope: bool
     orientation: bool
 
-class ControlConfigEvent(ControlConfig):
+class ControlConfigEvent(TypedDict):
     type: Literal["ControlConfig"]
+    touch_enabled: bool | None
+    accel_enabled: bool | None
+    gyro_enabled: bool | None
+    orientation_enabled: bool | None
+    touch_interval_ms: int | None
+    accel_interval_ms: int | None
+    gyro_interval_ms: int | None
+    orientation_interval_ms: int | None
+    control_mode: ControlMode | int | None
+    portal_id: str | None
+    return_app_id: str | None
+    start_string: str | None
 
 class VibrateEvent(TypedDict):
     type: Literal["Vibrate"]
@@ -1106,68 +1127,136 @@ Event = Union[
     ChunkCompleteEvent,
 ]
 
-class BMEnginePy:
-    def __init__(self, device: DeviceCore) -> None: ...
-    def configure(self, config: EngineConfig) -> None: ...
-    def pending_registrations(self) -> list[BMRegistryInfo]: ...
-    def get_registry(self) -> list[DeviceRecord]: ...
-    def process_incoming(
-        self, data: bytes, arrival: Arrival | None = None
-    ) -> ProcessOutput: ...
-    def handle_time(self, now_ms: int) -> ProcessOutput: ...
-    def emit(self, command: Command, now_ms: int | None = None) -> ProcessOutput: ...
-    def register_button_handlers(self, handlers: list[str]) -> None: ...
-    def clear_button_handlers(self) -> None: ...
+class StreamVia(TypedDict):
+    type: Literal["Stream"]
 
-class SchemeAssemblerPy:
-    def __init__(self) -> None: ...
-    def offer(self, set_id: str, blob: bytes) -> SchemeOffer: ...
-    def current(self) -> bytes | None: ...
-    def reset(self) -> None: ...
+class DatagramVia(TypedDict):
+    type: Literal["Datagram"]
+    address: str
+    port: int
 
-class FramerPy:
-    def __init__(self, max_len: int | None = None) -> None: ...
-    @property
-    def max_len(self) -> int: ...
-    def feed(self, data: bytes) -> list[bytes]: ...
-    def reset(self) -> None: ...
-    @property
-    def pending(self) -> int: ...
+# Which path an outgoing message is built for, and where that path leads.
+Via = Union[
+    StreamVia,
+    DatagramVia,
+]
 
-class PolicySnifferPy:
-    def __init__(self) -> None: ...
-    def feed(self, data: bytes) -> Sniff: ...
-    @property
-    def is_watching(self) -> bool: ...
-    def hung_up(self) -> bool: ...
-    def reset(self) -> None: ...
+class Outgoing(TypedDict):
+    target_device_id: str
+    channel: ChannelType | int
+    reliability: BMReliability | int
+    via: Via
+    payload: bytes
 
-class HandshakerPy:
-    def __init__(
-        self,
-        role: LinkRole | int,
-        current: tuple[int, int, int] | None = None,
-        minimum: tuple[int, int, int] | None = None,
-    ) -> None: ...
-    def on_connect(self) -> bytes: ...
-    def on_message(self, data: bytes) -> HandshakeOutcome: ...
-    @property
-    def is_complete(self) -> bool: ...
-    def reset(self) -> None: ...
+class ProcessOutput(TypedDict):
+    events: list[Event]
+    outgoings: list[Outgoing]
+    next_time_ms: int | None
+    """When the engine next wants to hear from the clock, across everything it
+    has scheduled. For a timer.
+    """
+    next_send_ms: int | None
+    """The earliest moment a send of the kind just emitted would be accepted,
+    when that send was weighed against a cadence. For skipping calls that
+    have no chance.
+    """
 
-def handshake(
-    current: tuple[int, int, int] | None = None,
-    minimum: tuple[int, int, int] | None = None,
-) -> bytes: ...
-def version_info() -> VersionInfo: ...
-def parse_control_scheme_xml(xml_data: str) -> bytes: ...
-def inspect_wire(data: bytes) -> WireView: ...
-def build_wire(view: WireView) -> bytes: ...
-def frame(message: bytes) -> bytes: ...
-def is_policy_request(data: bytes) -> bool: ...
-def policy_response() -> bytes: ...
-def configure_logging(level: LogLevel | int, capacity: int) -> bool: ...
-def set_log_level(level: LogLevel | int) -> None: ...
-def take_logs() -> LogDrain: ...
-def generate_device_id() -> str: ...
-def generate_app_id() -> str: ...
+class UpdatedOffer(TypedDict):
+    type: Literal["Updated"]
+    scheme: bytes
+    initial: bool
+
+class ConsumedOffer(TypedDict):
+    type: Literal["Consumed"]
+
+class NotSchemeOffer(TypedDict):
+    type: Literal["NotScheme"]
+
+SchemeOffer = Union[
+    UpdatedOffer,
+    ConsumedOffer,
+    NotSchemeOffer,
+]
+
+class VersionCheck(IntEnum):
+    Compatible = 0
+    LocalTooOld = 1
+    RemoteTooOld = 2
+
+class PassthroughOutcome(TypedDict):
+    type: Literal["Passthrough"]
+
+class ReceivedOutcome(TypedDict):
+    type: Literal["Received"]
+    current: BMVersion
+    minimum: BMVersion
+    check: VersionCheck | int
+    reply: bytes | None
+
+HandshakeOutcome = Union[
+    PassthroughOutcome,
+    ReceivedOutcome,
+]
+
+class WaitSniff(TypedDict):
+    type: Literal["Wait"]
+
+class AnswerSniff(TypedDict):
+    type: Literal["Answer"]
+
+class PassthroughSniff(TypedDict):
+    type: Literal["Passthrough"]
+    data: bytes
+
+# What a policy sniffer made of the bytes it was given.
+Sniff = Union[
+    WaitSniff,
+    AnswerSniff,
+    PassthroughSniff,
+]
+
+class LogRecord(TypedDict):
+    seq: int
+    level: LogLevel | int
+    target: str
+    message: str
+
+class LogDrain(TypedDict):
+    records: list[LogRecord]
+    dropped: int
+
+class VersionInfo(TypedDict):
+    library: str
+    sdk: str
+    sdk_minimum: str
+
+class ErrorCode(IntEnum):
+    InvalidArgument = 1
+    InvalidPayload = 2
+    DeviceIdRequired = 3
+    DeviceTypeRequired = 4
+    ScreenRequired = 5
+    ChunkSize = 6
+    EmptyTarget = 7
+    UnknownDevice = 8
+    NotRegistered = 9
+    Encode = 10
+    BadScheme = 11
+    BadMessage = 12
+    MessageTooLong = 13
+    Panicked = 14
+
+class InvalidArgumentError(Error): ...
+class InvalidPayloadError(Error): ...
+class DeviceIdRequiredError(Error): ...
+class DeviceTypeRequiredError(Error): ...
+class ScreenRequiredError(Error): ...
+class ChunkSizeError(Error): ...
+class EmptyTargetError(Error): ...
+class UnknownDeviceError(Error): ...
+class NotRegisteredError(Error): ...
+class EncodeError(Error): ...
+class BadSchemeError(Error): ...
+class BadMessageError(Error): ...
+class MessageTooLongError(Error): ...
+class PanickedError(Error): ...

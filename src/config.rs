@@ -19,6 +19,7 @@ const PEER_READ_BUFFER: usize = 98304;
 const MAX_CHUNK_CEILING: usize = PEER_READ_BUFFER - 8192;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(default)]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all = "camelCase"))]
 pub struct EngineConfig {

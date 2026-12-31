@@ -8,7 +8,7 @@ use bronze_monkey::codec::messages::ack_packet::AckPacket;
 use bronze_monkey::codec::messages::bm_byte_chunk::BMByteChunk;
 use bronze_monkey::codec::messages::bm_encoding::Value;
 use bronze_monkey::codec::messages::bm_invoke::BMInvoke;
-use bronze_monkey::codec::object::Object;
+use bronze_monkey::codec::object::BMObject;
 use bronze_monkey::config::EngineConfig;
 use bronze_monkey::devices::bm_address::BMAddress;
 use bronze_monkey::devices::device_core::DeviceCore;
@@ -67,7 +67,7 @@ impl Dice {
     }
 }
 
-fn packet(packet_type: PacketType, message: &Object) -> Vec<u8> {
+fn packet(packet_type: PacketType, message: &BMObject) -> Vec<u8> {
     let mut body = BMStream::new();
     message.encode_with_marker(&mut body).unwrap();
     serialize_message(&BMPacket {
@@ -81,8 +81,8 @@ fn packet(packet_type: PacketType, message: &Object) -> Vec<u8> {
     .unwrap()
 }
 
-fn invoke(method: &str, params: Vec<Value>) -> Object {
-    Object::BMInvoke(BMInvoke {
+fn invoke(method: &str, params: Vec<Value>) -> BMObject {
+    BMObject::BMInvoke(BMInvoke {
         id: 1,
         method: method.to_string(),
         return_method: Some("back".to_string()),
@@ -94,7 +94,7 @@ fn invoke(method: &str, params: Vec<Value>) -> Object {
 fn good_messages() -> Vec<Vec<u8>> {
     let peer = DeviceCore::new("peer".to_string(), "Peer".to_string(), DeviceType::Unity);
     let address = BMAddress::new("10.0.0.2".to_string(), 9080, 9081);
-    let info = Value::Object(Object::BMRegistryInfo(BMRegistryInfo {
+    let info = Value::Object(BMObject::BMRegistryInfo(BMRegistryInfo {
         slot_id: 1,
         app_id: "app".to_string(),
         current_players: Some(1),
@@ -106,14 +106,14 @@ fn good_messages() -> Vec<Vec<u8>> {
     let mut messages = vec![
         packet(
             PacketType::Ack,
-            &Object::AckPacket(AckPacket::new(peer, address)),
+            &BMObject::AckPacket(AckPacket::new(peer, address)),
         ),
         packet(PacketType::Ping, &invoke("ping", vec![])),
     ];
     for (start_byte, data) in [(0, b"<BMApp"), (6, b"licati")] {
         messages.push(packet(
             PacketType::Data,
-            &Object::BMByteChunk(BMByteChunk {
+            &BMObject::BMByteChunk(BMByteChunk {
                 set_id: "controlScheme".to_string(),
                 start_byte,
                 chunk_size: data.len() as i32,
@@ -151,7 +151,7 @@ fn good_messages() -> Vec<Vec<u8>> {
 fn touches() -> Vec<u8> {
     let mut message = packet(
         PacketType::Data,
-        &Object::TouchSet(bronze_monkey::codec::messages::touch_set::TouchSet::default()),
+        &BMObject::TouchSet(bronze_monkey::codec::messages::touch_set::TouchSet::default()),
     );
     let count_at = message.len() - 4;
     message[count_at..].copy_from_slice(&1i32.to_le_bytes());

@@ -12,7 +12,7 @@
 use super::Engine;
 use crate::codec::externals::bm_reliability::BMReliability;
 use crate::codec::messages::touch::Touch;
-use crate::engine::events::{Outgoing, TouchEvent, TouchPhase};
+use crate::engine::events::{Outgoing, TouchInput, TouchPhase};
 use crate::types::channel_type::ChannelType;
 use crate::types::touch_state::TouchState;
 use std::collections::BTreeMap;
@@ -47,15 +47,15 @@ impl TouchBatch {
         }
     }
 
-    fn apply(&mut self, event: TouchEvent) {
+    fn apply(&mut self, input: TouchInput) {
         self.unreported = true;
-        match event {
-            TouchEvent::CancelAll => {
+        match input {
+            TouchInput::CancelAll => {
                 for touch in self.pending.values_mut() {
                     touch.state = TouchState::Cancelled;
                 }
             }
-            TouchEvent::Pointer {
+            TouchInput::Pointer {
                 id,
                 x,
                 y,
@@ -134,10 +134,10 @@ impl Engine {
         self.touch.last_flush_ms = self.clock_ms;
     }
 
-    pub(crate) fn take_touch_events(
+    pub(crate) fn take_touch_inputs(
         &mut self,
         target: &str,
-        events: Vec<TouchEvent>,
+        inputs: Vec<TouchInput>,
         next_send_ms: &mut Option<u64>,
     ) -> Vec<Outgoing> {
         if !self.touch.enabled {
@@ -146,8 +146,8 @@ impl Engine {
         if !target.is_empty() {
             self.touch.target = target.to_string();
         }
-        for event in events {
-            self.touch.apply(event);
+        for input in inputs {
+            self.touch.apply(input);
         }
 
         let Some(now) = self.clock_ms else {
@@ -221,7 +221,7 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codec::object::Object;
+    use crate::codec::object::BMObject;
     use crate::config::EngineConfig;
     use crate::devices::device_core::DeviceCore;
     use crate::engine::device_registry::DeviceRecord;
@@ -248,8 +248,8 @@ mod tests {
         eng
     }
 
-    fn pointer(id: i32, x: f64, phase: TouchPhase) -> TouchEvent {
-        TouchEvent::Pointer {
+    fn pointer(id: i32, x: f64, phase: TouchPhase) -> TouchInput {
+        TouchInput::Pointer {
             id,
             x,
             y: 10.0,
@@ -259,11 +259,11 @@ mod tests {
         }
     }
 
-    fn feed(eng: &mut Engine, now_ms: u64, events: Vec<TouchEvent>) -> ProcessOutput {
+    fn feed(eng: &mut Engine, now_ms: u64, inputs: Vec<TouchInput>) -> ProcessOutput {
         eng.emit(
-            Command::TouchEvent {
+            Command::TouchInput {
                 target: "game".to_string(),
-                events,
+                inputs,
             },
             Some(now_ms),
         )
@@ -275,8 +275,8 @@ mod tests {
         crate::engine::protocol::deserialize_message(out.outgoings[0].message(), &mut pkt).unwrap();
         let msg = pkt.message.expect("a touch packet carries a message");
         let mut cur = crate::codec::bm_stream::BMStream::view(msg.as_slice());
-        match Object::decode(&mut cur) {
-            Ok(Object::TouchSet(set)) => set.touches,
+        match BMObject::decode(&mut cur) {
+            Ok(BMObject::TouchSet(set)) => set.touches,
             other => panic!("expected a touch set, got {other:?}"),
         }
     }
@@ -347,7 +347,7 @@ mod tests {
                 pointer(1, 2.0, TouchPhase::Began),
             ],
         );
-        let whole = feed(&mut eng, 100, vec![TouchEvent::CancelAll]);
+        let whole = feed(&mut eng, 100, vec![TouchInput::CancelAll]);
         let touches = sent(&whole);
         assert_eq!(touches.len(), 2);
         assert!(touches.iter().all(|t| t.state == TouchState::Cancelled));
@@ -627,9 +627,9 @@ mod tests {
         for x in 0..4 {
             let out = eng
                 .emit(
-                    Command::TouchEvent {
+                    Command::TouchInput {
                         target: "game".to_string(),
-                        events: vec![pointer(0, x as f64, TouchPhase::Began)],
+                        inputs: vec![pointer(0, x as f64, TouchPhase::Began)],
                     },
                     None,
                 )
@@ -658,13 +658,13 @@ mod tests {
             #[serde(rename = "type")]
             kind: &'static str,
             target: &'static str,
-            events: Vec<Pointer>,
+            inputs: Vec<Pointer>,
         }
 
         let bytes = rmp_serde::to_vec_named(&Batch {
-            kind: "TouchEvent",
+            kind: "TouchInput",
             target: "game",
-            events: vec![Pointer {
+            inputs: vec![Pointer {
                 kind: "Pointer",
                 id: 2,
                 x: 1.5,
@@ -678,11 +678,11 @@ mod tests {
 
         let cmd: Command = rmp_serde::from_slice(&bytes).expect("reads as a command");
         match cmd {
-            Command::TouchEvent { target, events } => {
+            Command::TouchInput { target, inputs } => {
                 assert_eq!(target, "game");
                 assert_eq!(
-                    events,
-                    vec![TouchEvent::Pointer {
+                    inputs,
+                    vec![TouchInput::Pointer {
                         id: 2,
                         x: 1.5,
                         y: 2.5,
@@ -743,8 +743,8 @@ mod tests {
             kind: &'static str,
         }
         let bytes = rmp_serde::to_vec_named(&Tagged { kind: "CancelAll" }).unwrap();
-        let event: TouchEvent = rmp_serde::from_slice(&bytes).expect("reads as an event");
-        assert_eq!(event, TouchEvent::CancelAll);
+        let input: TouchInput = rmp_serde::from_slice(&bytes).expect("reads as an input");
+        assert_eq!(input, TouchInput::CancelAll);
     }
 
     /// The escape hatch: a set the caller built itself goes as it is, around

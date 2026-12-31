@@ -12,6 +12,7 @@ use crate::devices::device_core::DeviceCore;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all = "camelCase"))]
 pub struct AckPacket {
     pub device: DeviceCore,
@@ -75,7 +76,7 @@ impl fmt::Display for AckPacket {
 mod tests {
     use super::AckPacket;
     use crate::codec::bm_stream::BMStream;
-    use crate::codec::object::Object;
+    use crate::codec::object::BMObject;
     use crate::devices::bm_address::BMAddress;
     use crate::devices::device_core::DeviceCore;
     use crate::types::device_type::DeviceType;
@@ -98,8 +99,8 @@ mod tests {
     #[test]
     fn decodes_real_wire_ack() {
         let mut cur = BMStream::view(REAL_ACK);
-        let ack = match Object::decode(&mut cur).expect("real ack should decode") {
-            Object::AckPacket(a) => a,
+        let ack = match BMObject::decode(&mut cur).expect("real ack should decode") {
+            BMObject::AckPacket(a) => a,
             other => panic!("expected AckPacket, got class id {}", other.class_id()),
         };
         assert_eq!(ack.device.device_type, DeviceType::Android);
@@ -130,8 +131,8 @@ mod tests {
     #[test]
     fn decodes_ack_with_game_endpoint() {
         let mut cur = BMStream::view(GAME_ENDPOINT_ACK);
-        let ack = match Object::decode(&mut cur).expect("ack should decode") {
-            Object::AckPacket(a) => a,
+        let ack = match BMObject::decode(&mut cur).expect("ack should decode") {
+            BMObject::AckPacket(a) => a,
             other => panic!("expected AckPacket, got class id {}", other.class_id()),
         };
         assert_eq!(ack.device.device_type, DeviceType::Android);
@@ -154,14 +155,14 @@ mod tests {
         );
 
         let mut buf = BMStream::new();
-        Object::AckPacket(ack.clone())
+        BMObject::AckPacket(ack.clone())
             .encode_with_marker(&mut buf)
             .expect("encode ack");
         let bytes = buf.into_inner();
 
         let mut cur = BMStream::view(&bytes);
-        let decoded = match Object::decode(&mut cur).expect("decode ack") {
-            Object::AckPacket(a) => a,
+        let decoded = match BMObject::decode(&mut cur).expect("decode ack") {
+            BMObject::AckPacket(a) => a,
             other => panic!("expected AckPacket, got class id {}", other.class_id()),
         };
         assert_eq!(decoded.device.device_id, ack.device.device_id);

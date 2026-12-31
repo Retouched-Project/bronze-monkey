@@ -12,6 +12,7 @@
 
 use crate::codec::externals::bm_version::BMVersion;
 use crate::codec::externals::handshake::Handshake;
+use crate::types::bytes::MaybeBytes;
 use crate::types::coded::crosses_as_its_code;
 
 use serde::{Deserialize, Serialize};
@@ -35,6 +36,7 @@ crosses_as_its_code! {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(tag = "type")]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all_fields = "camelCase"))]
 pub enum HandshakeOutcome {
@@ -43,7 +45,7 @@ pub enum HandshakeOutcome {
         current: BMVersion,
         minimum: BMVersion,
         check: VersionCheck,
-        #[serde(with = "serde_bytes")]
+        #[serde(with = "MaybeBytes")]
         reply: Option<Vec<u8>>,
     },
 }

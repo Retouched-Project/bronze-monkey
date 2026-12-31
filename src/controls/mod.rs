@@ -11,6 +11,7 @@ pub const CONTROL_SCHEME_SET_ID: &str = "testXML";
 pub const UPDATE_SCHEME_SET_ID: &str = "updateXML";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct Screen {
     pub width: i32,
     pub height: i32,

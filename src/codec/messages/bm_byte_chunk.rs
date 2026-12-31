@@ -4,17 +4,19 @@
 use crate::codec::Result;
 use crate::codec::bm_stream::BMStream;
 use crate::codec::externals::registry;
+use crate::types::bytes::Bytes;
 
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all = "camelCase"))]
 pub struct BMByteChunk {
     pub set_id: String,
     pub start_byte: i32,
     pub chunk_size: i32,
     pub total_size: i32,
-    #[serde(with = "serde_bytes")]
+    #[serde(with = "Bytes")]
     pub data: Vec<u8>,
 }
 

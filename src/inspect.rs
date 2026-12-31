@@ -15,7 +15,7 @@ use crate::codec::bm_stream::BMStream;
 use crate::codec::externals::bm_packet::BMPacket;
 use crate::codec::externals::bm_version::BMVersion;
 use crate::codec::externals::handshake::Handshake;
-use crate::codec::object::Object;
+use crate::codec::object::BMObject;
 use crate::engine::protocol::{deserialize_message, serialize_message};
 use crate::types::channel_type::ChannelType;
 use crate::types::device_type::DeviceType;
@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 /// fields instead of an object, and it is the first thing either side sends.
 #[non_exhaustive]
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(tag = "type")]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all_fields = "camelCase"))]
 pub enum WireView {
@@ -41,6 +42,7 @@ pub enum WireView {
 
 /// A packet with its message left in decoded form.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all = "camelCase"))]
 pub struct PacketView {
     #[serde(default)]
@@ -60,7 +62,7 @@ pub struct PacketView {
     #[serde(default)]
     pub device_name: String,
     #[serde(default)]
-    pub message: Option<Object>,
+    pub message: Option<BMObject>,
 }
 
 impl PacketView {
@@ -93,7 +95,7 @@ impl PacketView {
         let message = match &pkt.message {
             Some(msg) if !msg.is_empty() => {
                 let mut cur = BMStream::view(msg.as_slice());
-                Some(Object::decode(&mut cur)?)
+                Some(BMObject::decode(&mut cur)?)
             }
             _ => None,
         };
@@ -173,11 +175,11 @@ mod tests {
             device_type: DeviceType::Server,
             device_id: "server".to_string(),
             device_name: "Registry".to_string(),
-            message: Some(Object::BMInvoke(BMInvoke {
+            message: Some(BMObject::BMInvoke(BMInvoke {
                 id: 0,
                 method: "onHostUpdate".to_string(),
                 return_method: None,
-                params: vec![Value::Object(Object::BMRegistryInfo(info))],
+                params: vec![Value::Object(BMObject::BMRegistryInfo(info))],
             })),
         }
     }
@@ -198,11 +200,11 @@ mod tests {
         assert_eq!(back.device_id, view.device_id);
         assert_eq!(back.device_name, view.device_name);
 
-        let Some(Object::BMInvoke(inv)) = back.message else {
+        let Some(BMObject::BMInvoke(inv)) = back.message else {
             panic!("expected a BMInvoke back");
         };
         assert_eq!(inv.method, "onHostUpdate");
-        let [Value::Object(Object::BMRegistryInfo(info))] = inv.params.as_slice() else {
+        let [Value::Object(BMObject::BMRegistryInfo(info))] = inv.params.as_slice() else {
             panic!("expected one BMRegistryInfo param");
         };
         assert_eq!(info.slot_id, 2);
@@ -246,7 +248,7 @@ mod tests {
             packet_type: PacketType::Data,
             device_type: DeviceType::Android,
             device_id: "phone".to_string(),
-            message: Some(Object::Acceleration(Acceleration::new(0.5, -0.25, 1.0))),
+            message: Some(BMObject::Acceleration(Acceleration::new(0.5, -0.25, 1.0))),
             ..Default::default()
         };
 
@@ -255,7 +257,7 @@ mod tests {
             panic!("expected a packet");
         };
         assert_eq!(back.channel, ChannelType::Acceleration);
-        let Some(Object::Acceleration(a)) = back.message else {
+        let Some(BMObject::Acceleration(a)) = back.message else {
             panic!("expected an Acceleration back");
         };
         assert_eq!((a.x, a.y, a.z), (0.5, -0.25, 1.0));

@@ -8,6 +8,7 @@ pub(crate) use crate::codec::messages::touch::Touch;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct TouchSet {
     pub touches: Vec<Touch>,
 }

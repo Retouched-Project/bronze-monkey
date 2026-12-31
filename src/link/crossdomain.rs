@@ -11,6 +11,7 @@
 //! [`is_policy_request`] and [`RESPONSE`]. One that is handed bytes a chunk at a
 //! time wants [`Sniffer`], which holds the opening bytes back until it knows.
 
+use crate::types::bytes::Bytes;
 use serde::{Deserialize, Serialize};
 
 pub const REQUEST: &[u8] = b"<policy-file-request/>\0";
@@ -35,15 +36,16 @@ pub fn is_policy_request(bytes: &[u8]) -> bool {
     bytes[..compared] == REQUEST[..compared]
 }
 
-/// What a [`Sniffer`] made of the bytes it was given.
+/// What a policy sniffer made of the bytes it was given.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(tag = "type")]
 pub enum Sniff {
     Wait,
     Answer,
     Passthrough {
-        #[serde(with = "serde_bytes")]
+        #[serde(with = "Bytes")]
         data: Vec<u8>,
     },
 }

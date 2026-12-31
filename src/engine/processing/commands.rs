@@ -5,7 +5,7 @@ use super::Engine;
 use crate::codec::externals::bm_reliability::BMReliability;
 use crate::codec::messages::bm_encoding::Value;
 use crate::codec::messages::bm_invoke::BMInvoke;
-use crate::codec::object::Object;
+use crate::codec::object::BMObject;
 use crate::controls::builder::SchemeBuilder;
 use crate::controls::parser::BMApplicationSchemeParser;
 use crate::engine::events::{Command, EmitError, Outgoing, ProcessOutput, Sensor};
@@ -148,8 +148,8 @@ impl Engine {
                 self.declare_touch(enabled);
                 Vec::new()
             }
-            Command::TouchEvent { target, events } => {
-                self.take_touch_events(&target, events, &mut out.next_send_ms)
+            Command::TouchInput { target, inputs } => {
+                self.take_touch_inputs(&target, inputs, &mut out.next_send_ms)
             }
             Command::SendTouch { target, touches } => {
                 let reliability = self.reliability_for(ChannelType::Touch);
@@ -546,7 +546,7 @@ impl Engine {
             | Command::SetHostVisible { target, .. }
             | Command::SetReliability { target, .. }
             | Command::StoreCookie { target, .. }
-            | Command::TouchEvent { target, .. }
+            | Command::TouchInput { target, .. }
             | Command::Unregister { target, .. }
             | Command::UpdateHostInfo { target, .. }
             | Command::UpdateWallet { target, .. }
@@ -668,15 +668,15 @@ impl Engine {
         self.make_byte_chunks(target, set_id, xml)
     }
 
-    fn default_channel_for_object(object: &Object) -> ChannelType {
+    fn default_channel_for_object(object: &BMObject) -> ChannelType {
         match object {
-            Object::TouchSet(_) => ChannelType::Touch,
-            Object::Acceleration(_) => ChannelType::Acceleration,
-            Object::BMGyro(_) => ChannelType::Gyro,
-            Object::Orientation(_) => ChannelType::Orientation,
-            Object::DPadUpdate(_) => ChannelType::DPad,
-            Object::BMByteChunk(_) => ChannelType::Bytes,
-            Object::StringLiteral(_) => ChannelType::String,
+            BMObject::TouchSet(_) => ChannelType::Touch,
+            BMObject::Acceleration(_) => ChannelType::Acceleration,
+            BMObject::BMGyro(_) => ChannelType::Gyro,
+            BMObject::Orientation(_) => ChannelType::Orientation,
+            BMObject::DPadUpdate(_) => ChannelType::DPad,
+            BMObject::BMByteChunk(_) => ChannelType::Bytes,
+            BMObject::StringLiteral(_) => ChannelType::String,
             _ => ChannelType::Message,
         }
     }

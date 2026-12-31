@@ -752,8 +752,8 @@ mod tests {
             .expect("an outgoing holds a message");
         let msg = pkt.message.expect("and the message holds an object");
         let mut cur = crate::codec::bm_stream::BMStream::view(msg.as_slice());
-        match crate::codec::object::Object::decode(&mut cur).expect("which decodes") {
-            crate::codec::object::Object::BMByteChunk(chunk) => chunk.set_id,
+        match crate::codec::object::BMObject::decode(&mut cur).expect("which decodes") {
+            crate::codec::object::BMObject::BMByteChunk(chunk) => chunk.set_id,
             other => panic!("expected a byte chunk, got {other:?}"),
         }
     }
@@ -1024,7 +1024,7 @@ mod tests {
                     crate::engine::methods::DEVICE_CONNECT_REQUESTED,
                     None,
                     vec![crate::codec::messages::bm_encoding::Value::Object(
-                        crate::codec::object::Object::BMRegistryInfo(info),
+                        crate::codec::object::BMObject::BMRegistryInfo(info),
                     )],
                 )
                 .remove(0)

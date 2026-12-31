@@ -23,7 +23,8 @@ use serde::{Deserialize, Serialize};
 
 #[non_exhaustive]
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum Object {
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+pub enum BMObject {
     BMArray(BMArray),
     BMAddress(BMAddress),
     BMRegistryInfo(BMRegistryInfo),
@@ -38,28 +39,28 @@ pub enum Object {
     Orientation(Orientation),
     DPadUpdate(DPadUpdate),
     BMInvoke(BMInvoke),
-    // Boxed to break the Object -> Value -> Object recursion
+    // Boxed to break the BMObject -> Value -> BMObject recursion
     BMParameter(Box<BMParameter>),
 }
 
-impl Object {
+impl BMObject {
     pub fn class_id(&self) -> u32 {
         match self {
-            Object::BMArray(_) => BMArray::CLASS_ID,
-            Object::BMAddress(_) => BMAddress::CLASS_ID,
-            Object::BMRegistryInfo(_) => BMRegistryInfo::CLASS_ID,
-            Object::Acceleration(_) => Acceleration::CLASS_ID,
-            Object::TouchSet(_) => TouchSet::CLASS_ID,
-            Object::AckPacket(_) => AckPacket::CLASS_ID,
-            Object::Ping(_) => Ping::CLASS_ID,
-            Object::StringLiteral(_) => StringLiteral::CLASS_ID,
-            Object::Shake(_) => Shake::CLASS_ID,
-            Object::BMByteChunk(_) => BMByteChunk::CLASS_ID,
-            Object::BMGyro(_) => BMGyro::CLASS_ID,
-            Object::Orientation(_) => Orientation::CLASS_ID,
-            Object::DPadUpdate(_) => DPadUpdate::CLASS_ID,
-            Object::BMInvoke(_) => BMInvoke::CLASS_ID,
-            Object::BMParameter(_) => BMParameter::CLASS_ID,
+            BMObject::BMArray(_) => BMArray::CLASS_ID,
+            BMObject::BMAddress(_) => BMAddress::CLASS_ID,
+            BMObject::BMRegistryInfo(_) => BMRegistryInfo::CLASS_ID,
+            BMObject::Acceleration(_) => Acceleration::CLASS_ID,
+            BMObject::TouchSet(_) => TouchSet::CLASS_ID,
+            BMObject::AckPacket(_) => AckPacket::CLASS_ID,
+            BMObject::Ping(_) => Ping::CLASS_ID,
+            BMObject::StringLiteral(_) => StringLiteral::CLASS_ID,
+            BMObject::Shake(_) => Shake::CLASS_ID,
+            BMObject::BMByteChunk(_) => BMByteChunk::CLASS_ID,
+            BMObject::BMGyro(_) => BMGyro::CLASS_ID,
+            BMObject::Orientation(_) => Orientation::CLASS_ID,
+            BMObject::DPadUpdate(_) => DPadUpdate::CLASS_ID,
+            BMObject::BMInvoke(_) => BMInvoke::CLASS_ID,
+            BMObject::BMParameter(_) => BMParameter::CLASS_ID,
         }
     }
 
@@ -89,23 +90,25 @@ impl Object {
         log::trace!("decode object class_id={id_short}");
 
         match id_short {
-            BMArray::CLASS_ID => Ok(Object::BMArray(BMArray::read_from(input)?)),
-            BMAddress::CLASS_ID => Ok(Object::BMAddress(BMAddress::read_from(input)?)),
+            BMArray::CLASS_ID => Ok(BMObject::BMArray(BMArray::read_from(input)?)),
+            BMAddress::CLASS_ID => Ok(BMObject::BMAddress(BMAddress::read_from(input)?)),
             BMRegistryInfo::CLASS_ID => {
-                Ok(Object::BMRegistryInfo(BMRegistryInfo::read_from(input)?))
+                Ok(BMObject::BMRegistryInfo(BMRegistryInfo::read_from(input)?))
             }
-            Acceleration::CLASS_ID => Ok(Object::Acceleration(Acceleration::read_from(input)?)),
-            TouchSet::CLASS_ID => Ok(Object::TouchSet(TouchSet::read_from(input)?)),
-            AckPacket::CLASS_ID => Ok(Object::AckPacket(AckPacket::read_from(input)?)),
-            Ping::CLASS_ID => Ok(Object::Ping(Ping::read_from(input)?)),
-            StringLiteral::CLASS_ID => Ok(Object::StringLiteral(StringLiteral::read_from(input)?)),
-            Shake::CLASS_ID => Ok(Object::Shake(Shake::read_from(input)?)),
-            BMByteChunk::CLASS_ID => Ok(Object::BMByteChunk(BMByteChunk::read_from(input)?)),
-            BMGyro::CLASS_ID => Ok(Object::BMGyro(BMGyro::read_from(input)?)),
-            Orientation::CLASS_ID => Ok(Object::Orientation(Orientation::read_from(input)?)),
-            DPadUpdate::CLASS_ID => Ok(Object::DPadUpdate(DPadUpdate::read_from(input)?)),
-            BMInvoke::CLASS_ID => Ok(Object::BMInvoke(BMInvoke::read_from(input)?)),
-            BMParameter::CLASS_ID => Ok(Object::BMParameter(Box::new(BMParameter::read_from(
+            Acceleration::CLASS_ID => Ok(BMObject::Acceleration(Acceleration::read_from(input)?)),
+            TouchSet::CLASS_ID => Ok(BMObject::TouchSet(TouchSet::read_from(input)?)),
+            AckPacket::CLASS_ID => Ok(BMObject::AckPacket(AckPacket::read_from(input)?)),
+            Ping::CLASS_ID => Ok(BMObject::Ping(Ping::read_from(input)?)),
+            StringLiteral::CLASS_ID => {
+                Ok(BMObject::StringLiteral(StringLiteral::read_from(input)?))
+            }
+            Shake::CLASS_ID => Ok(BMObject::Shake(Shake::read_from(input)?)),
+            BMByteChunk::CLASS_ID => Ok(BMObject::BMByteChunk(BMByteChunk::read_from(input)?)),
+            BMGyro::CLASS_ID => Ok(BMObject::BMGyro(BMGyro::read_from(input)?)),
+            Orientation::CLASS_ID => Ok(BMObject::Orientation(Orientation::read_from(input)?)),
+            DPadUpdate::CLASS_ID => Ok(BMObject::DPadUpdate(DPadUpdate::read_from(input)?)),
+            BMInvoke::CLASS_ID => Ok(BMObject::BMInvoke(BMInvoke::read_from(input)?)),
+            BMParameter::CLASS_ID => Ok(BMObject::BMParameter(Box::new(BMParameter::read_from(
                 input,
             )?))),
             other => Err(format!("unhandled object class_id={other}").into()),
@@ -115,21 +118,21 @@ impl Object {
     pub fn encode(&self, out: &mut BMStream<Vec<u8>>) -> Result<()> {
         out.write_short(self.class_id() as i16)?;
         match self {
-            Object::BMArray(x) => x.write_to(out),
-            Object::BMAddress(x) => x.write_to(out),
-            Object::BMRegistryInfo(x) => x.write_to(out),
-            Object::Acceleration(x) => x.write_to(out),
-            Object::TouchSet(x) => x.write_to(out),
-            Object::AckPacket(x) => x.write_to(out),
-            Object::Ping(x) => x.write_to(out),
-            Object::StringLiteral(x) => x.write_to(out),
-            Object::Shake(x) => x.write_to(out),
-            Object::BMByteChunk(x) => x.write_to(out),
-            Object::BMGyro(x) => x.write_to(out),
-            Object::Orientation(x) => x.write_to(out),
-            Object::DPadUpdate(x) => x.write_to(out),
-            Object::BMInvoke(x) => x.write_to(out),
-            Object::BMParameter(p) => p.write_to(out),
+            BMObject::BMArray(x) => x.write_to(out),
+            BMObject::BMAddress(x) => x.write_to(out),
+            BMObject::BMRegistryInfo(x) => x.write_to(out),
+            BMObject::Acceleration(x) => x.write_to(out),
+            BMObject::TouchSet(x) => x.write_to(out),
+            BMObject::AckPacket(x) => x.write_to(out),
+            BMObject::Ping(x) => x.write_to(out),
+            BMObject::StringLiteral(x) => x.write_to(out),
+            BMObject::Shake(x) => x.write_to(out),
+            BMObject::BMByteChunk(x) => x.write_to(out),
+            BMObject::BMGyro(x) => x.write_to(out),
+            BMObject::Orientation(x) => x.write_to(out),
+            BMObject::DPadUpdate(x) => x.write_to(out),
+            BMObject::BMInvoke(x) => x.write_to(out),
+            BMObject::BMParameter(p) => p.write_to(out),
         }
     }
 
@@ -155,7 +158,7 @@ mod tests {
         };
         let mut core = DeviceCore::new(format!("dev-{n}"), format!("Game {n}"), DeviceType::Flash);
         core.address = Some(addr.clone());
-        Value::Object(Object::BMRegistryInfo(BMRegistryInfo {
+        Value::Object(BMObject::BMRegistryInfo(BMRegistryInfo {
             slot_id: 0,
             app_id: "abc123".to_string(),
             current_players: None,
@@ -168,9 +171,9 @@ mod tests {
     // Arrays holding one array, `levels` of them, so decoding the outermost
     // reaches exactly `levels` deep.
     fn nest(levels: usize) -> Vec<u8> {
-        let mut obj = Object::BMArray(BMArray { items: Vec::new() });
+        let mut obj = BMObject::BMArray(BMArray { items: Vec::new() });
         for _ in 1..levels {
-            obj = Object::BMArray(BMArray {
+            obj = BMObject::BMArray(BMArray {
                 items: vec![Value::Object(obj)],
             });
         }
@@ -182,13 +185,13 @@ mod tests {
     #[test]
     fn nesting_at_the_limit_decodes() {
         let bytes = nest(MAX_NESTING_DEPTH);
-        assert!(Object::decode(&mut BMStream::view(&bytes[..])).is_ok());
+        assert!(BMObject::decode(&mut BMStream::view(&bytes[..])).is_ok());
     }
 
     #[test]
     fn nesting_past_the_limit_is_rejected() {
         let bytes = nest(MAX_NESTING_DEPTH + 1);
-        let err = Object::decode(&mut BMStream::view(&bytes[..])).unwrap_err();
+        let err = BMObject::decode(&mut BMStream::view(&bytes[..])).unwrap_err();
         assert!(
             err.to_string().contains("nesting depth"),
             "rejected for the wrong reason: {err}"
@@ -199,26 +202,26 @@ mod tests {
     fn depth_is_released_between_siblings() {
         // Many shallow objects side by side must not add up to the limit.
         let items: Vec<Value> = (0..MAX_NESTING_DEPTH * 4).map(host).collect();
-        let obj = Object::BMArray(BMArray { items });
+        let obj = BMObject::BMArray(BMArray { items });
         let mut out = BMStream::new();
         obj.encode_with_marker(&mut out).unwrap();
         let bytes = out.into_inner();
-        assert!(Object::decode(&mut BMStream::view(&bytes[..])).is_ok());
+        assert!(BMObject::decode(&mut BMStream::view(&bytes[..])).is_ok());
     }
 
     #[test]
     fn host_list_of_100_round_trips() {
         let items: Vec<Value> = (0..100).map(host).collect();
-        let obj = Object::BMArray(BMArray { items });
+        let obj = BMObject::BMArray(BMArray { items });
 
         let mut out = BMStream::new();
         obj.encode_with_marker(&mut out).unwrap();
         let bytes = out.into_inner();
 
         let mut input = BMStream::view(&bytes[..]);
-        let decoded = Object::decode(&mut input).unwrap();
+        let decoded = BMObject::decode(&mut input).unwrap();
         match decoded {
-            Object::BMArray(a) => assert_eq!(a.items.len(), 100),
+            BMObject::BMArray(a) => assert_eq!(a.items.len(), 100),
             other => panic!("expected BMArray, got {other:?}"),
         }
     }

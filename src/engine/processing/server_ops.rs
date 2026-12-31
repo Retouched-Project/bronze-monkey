@@ -3,7 +3,7 @@
 
 use super::Engine;
 use crate::codec::messages::bm_encoding::Value;
-use crate::codec::object::Object;
+use crate::codec::object::BMObject;
 use crate::engine::events::Outgoing;
 use crate::engine::methods;
 use crate::policy::server::PendingRegistration;
@@ -53,7 +53,7 @@ impl Engine {
         }
 
         if info.device.device_type.is_game() {
-            let info_val = Value::Object(Object::BMRegistryInfo(info.clone()));
+            let info_val = Value::Object(BMObject::BMRegistryInfo(info.clone()));
 
             out.extend(self.make_message_invoke(
                 &target_id,
@@ -139,7 +139,7 @@ impl Engine {
 
         // A registry tells the controllers that could see this host.
         if info.device.device_type.is_game() && self.roles.server() {
-            let info_val = Value::Object(Object::BMRegistryInfo(info));
+            let info_val = Value::Object(BMObject::BMRegistryInfo(info));
             let viewer_ids: Vec<String> = self
                 .state
                 .registry

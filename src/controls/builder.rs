@@ -33,6 +33,7 @@ pub const DPAD_STATES: [&str; 9] = [
 /// A rectangle in design pixels, which is what a game thinks in. Normalised to
 /// the fractions the wire carries when the object is added.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct Rect {
     pub left: f32,
     pub top: f32,

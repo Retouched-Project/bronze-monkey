@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 ddavef/KinteLiX bronze-monkey
 
+#[cfg(test)]
+mod bindings;
 pub mod codec;
 pub mod config;
 pub mod controls;

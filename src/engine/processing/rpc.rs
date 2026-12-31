@@ -6,7 +6,7 @@ use crate::codec::externals::bm_array::BMArray;
 use crate::codec::externals::bm_registry_info::BMRegistryInfo;
 use crate::codec::externals::bm_reliability::BMReliability;
 use crate::codec::messages::bm_encoding::Value;
-use crate::codec::object::Object;
+use crate::codec::object::BMObject;
 use crate::engine::events::{ControlConfig, Event};
 use crate::engine::methods;
 use crate::policy::server::PendingRegistration;
@@ -80,7 +80,7 @@ impl Engine {
             });
 
             if info.device.device_type.is_game() {
-                let info_val = Value::Object(Object::BMRegistryInfo(info.clone()));
+                let info_val = Value::Object(BMObject::BMRegistryInfo(info.clone()));
 
                 out.outgoings.extend(engine.make_message_invoke(
                     target_id,
@@ -162,13 +162,13 @@ impl Engine {
             .visible_host_infos(&engine.server_policy.hidden_hosts);
         let mut arr = BMArray::default();
         for r in list_infos {
-            arr.push(Value::Object(Object::BMRegistryInfo(r)));
+            arr.push(Value::Object(BMObject::BMRegistryInfo(r)));
         }
         out.outgoings.extend(engine.make_message_invoke(
             target_id,
             reply,
             None,
-            vec![Value::Object(Object::BMArray(arr))],
+            vec![Value::Object(BMObject::BMArray(arr))],
         ));
     }
 
@@ -193,10 +193,10 @@ impl Engine {
 
         for p in &inv.params {
             match engine.unwrap_value(p) {
-                Value::Object(Object::BMRegistryInfo(r)) => {
+                Value::Object(BMObject::BMRegistryInfo(r)) => {
                     target_id = Some(r.device.device_id.clone());
                 }
-                Value::Object(Object::BMInvoke(bm_invoke)) => {
+                Value::Object(BMObject::BMInvoke(bm_invoke)) => {
                     relayed = Some(bm_invoke.clone());
                 }
                 _ => {}
@@ -297,7 +297,7 @@ impl Engine {
                     vid,
                     methods::ON_HOST_UPDATE,
                     None,
-                    vec![Value::Object(Object::BMRegistryInfo(stored.clone()))],
+                    vec![Value::Object(BMObject::BMRegistryInfo(stored.clone()))],
                 ));
             }
         }
@@ -550,7 +550,7 @@ impl Engine {
             } else {
                 methods::ON_HOST_DISCONNECTED
             };
-            let info_val = Value::Object(Object::BMRegistryInfo(info));
+            let info_val = Value::Object(BMObject::BMRegistryInfo(info));
             let viewer_ids: Vec<String> = engine
                 .state
                 .registry
@@ -572,7 +572,7 @@ impl Engine {
     }
 
     fn unwrap_value<'a>(&self, v: &'a Value) -> &'a Value {
-        if let Value::Object(Object::BMParameter(inner)) = v {
+        if let Value::Object(BMObject::BMParameter(inner)) = v {
             &inner.value
         } else {
             v
@@ -584,11 +584,11 @@ impl Engine {
         for p in params {
             let val = self.unwrap_value(p);
             match val {
-                Value::Object(Object::BMRegistryInfo(r)) => out.push(r.clone()),
-                Value::Object(Object::BMArray(arr)) => {
+                Value::Object(BMObject::BMRegistryInfo(r)) => out.push(r.clone()),
+                Value::Object(BMObject::BMArray(arr)) => {
                     for v in arr.items.iter() {
                         let inner_val = self.unwrap_value(v);
-                        if let Value::Object(Object::BMRegistryInfo(r)) = inner_val {
+                        if let Value::Object(BMObject::BMRegistryInfo(r)) = inner_val {
                             out.push(r.clone());
                         }
                     }

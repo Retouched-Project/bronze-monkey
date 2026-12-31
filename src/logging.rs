@@ -44,6 +44,7 @@ impl From<log::Level> for LogLevel {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct LogRecord {
     pub seq: u64,
     pub level: LogLevel,
@@ -52,6 +53,7 @@ pub struct LogRecord {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct LogDrain {
     pub records: Vec<LogRecord>,
     pub dropped: u64,

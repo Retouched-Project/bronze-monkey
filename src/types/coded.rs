@@ -71,6 +71,18 @@ macro_rules! crosses_as_its_code {
             }
         }
 
+        #[cfg(test)]
+        impl schemars::JsonSchema for $name {
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                stringify!($name).into()
+            }
+
+            fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                let (names, codes): (Vec<_>, Vec<_>) = Self::TABLE.iter().copied().unzip();
+                schemars::json_schema!({ "type": "integer", "enum": codes, "names": names })
+            }
+        }
+
         impl serde::Serialize for $name {
             fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
                 s.serialize_i32(self.code())

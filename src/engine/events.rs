@@ -5,11 +5,12 @@ use crate::codec::externals::bm_registry_info::BMRegistryInfo;
 use crate::codec::externals::bm_reliability::BMReliability;
 use crate::codec::messages::bm_encoding::Value;
 use crate::codec::messages::touch::Touch;
-use crate::codec::object::Object;
+use crate::codec::object::BMObject;
 use crate::controls::Screen;
 use crate::controls::builder::Rect;
 use crate::devices::device_core::DeviceCore;
 use crate::engine::device_registry::DeviceRecord;
+use crate::types::bytes::Bytes;
 use crate::types::channel_type::ChannelType;
 use crate::types::coded::crosses_as_its_code;
 use crate::types::control_mode::ControlMode;
@@ -17,9 +18,10 @@ use serde::{Deserialize, Serialize};
 
 /// What a transport knows about bytes it just received.
 ///
-/// Every field is optional, so a transport that carries no addressing of its
-/// own says nothing and passes `Arrival::default()`.
+/// Every field is optional: a transport that carries no addressing of its own
+/// has nothing to say and leaves them all out.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(default)]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all = "camelCase"))]
 pub struct Arrival {
@@ -35,6 +37,7 @@ pub struct Arrival {
 /// Which path an outgoing message is built for, and where that path leads.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(tag = "type")]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all_fields = "camelCase"))]
 pub enum Via {
@@ -49,13 +52,14 @@ impl Via {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all = "camelCase"))]
 pub struct Outgoing {
     pub target_device_id: String,
     pub channel: ChannelType,
     pub reliability: BMReliability,
     pub via: Via,
-    #[serde(with = "serde_bytes")]
+    #[serde(with = "Bytes")]
     pub payload: Vec<u8>,
 }
 
@@ -74,11 +78,17 @@ impl Outgoing {
 }
 
 #[derive(Debug, Default, Clone, Serialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all = "camelCase"))]
 pub struct ProcessOutput {
     pub events: Vec<Event>,
     pub outgoings: Vec<Outgoing>,
+    /// When the engine next wants to hear from the clock, across everything it
+    /// has scheduled. For a timer.
     pub next_time_ms: Option<u64>,
+    /// The earliest moment a send of the kind just emitted would be accepted,
+    /// when that send was weighed against a cadence. For skipping calls that
+    /// have no chance.
     pub next_send_ms: Option<u64>,
 }
 
@@ -90,6 +100,7 @@ impl ProcessOutput {
 
 #[non_exhaustive]
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(tag = "type")]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all_fields = "camelCase"))]
 pub enum Event {
@@ -250,12 +261,13 @@ pub enum Event {
     ChunkComplete {
         device_id: String,
         set_id: String,
-        #[serde(with = "serde_bytes")]
+        #[serde(with = "Bytes")]
         blob: Vec<u8>,
     },
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all = "camelCase"))]
 pub struct ControlConfig {
     pub touch_enabled: Option<bool>,
@@ -295,9 +307,10 @@ crosses_as_its_code! {
 
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(tag = "type")]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all_fields = "camelCase"))]
-pub enum TouchEvent {
+pub enum TouchInput {
     Pointer {
         id: i32,
         x: f64,
@@ -345,6 +358,7 @@ impl std::error::Error for EmitError {}
 
 #[non_exhaustive]
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(tag = "type")]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all_fields = "camelCase"))]
 pub enum Command {
@@ -352,12 +366,12 @@ pub enum Command {
         target: String,
         channel: ChannelType,
         reliability: BMReliability,
-        #[serde(with = "serde_bytes")]
+        #[serde(with = "Bytes")]
         payload: Vec<u8>,
     },
     SendObject {
         target: String,
-        object: Object,
+        object: BMObject,
         channel: Option<ChannelType>,
         reliability: Option<BMReliability>,
     },
@@ -418,9 +432,9 @@ pub enum Command {
     DeclareTouch {
         enabled: bool,
     },
-    TouchEvent {
+    TouchInput {
         target: String,
-        events: Vec<TouchEvent>,
+        inputs: Vec<TouchInput>,
     },
     SendTouch {
         target: String,
@@ -504,17 +518,17 @@ pub enum Command {
     },
     SendControlScheme {
         target: String,
-        #[serde(with = "serde_bytes")]
+        #[serde(with = "Bytes")]
         xml: Vec<u8>,
     },
     UpdateScheme {
         target: String,
-        #[serde(with = "serde_bytes")]
+        #[serde(with = "Bytes")]
         xml: Vec<u8>,
     },
     LoadScheme {
         index: u32,
-        #[serde(with = "serde_bytes")]
+        #[serde(with = "Bytes")]
         xml: Vec<u8>,
         #[serde(default)]
         for_screen: Option<Screen>,
@@ -538,7 +552,7 @@ pub enum Command {
         index: u32,
         name: String,
         rect: Rect,
-        #[serde(with = "serde_bytes")]
+        #[serde(with = "Bytes")]
         artwork: Vec<u8>,
     },
     AddButton {
@@ -546,9 +560,9 @@ pub enum Command {
         name: String,
         handler: String,
         rect: Rect,
-        #[serde(with = "serde_bytes")]
+        #[serde(with = "Bytes")]
         up: Vec<u8>,
-        #[serde(with = "serde_bytes")]
+        #[serde(with = "Bytes")]
         down: Vec<u8>,
     },
     AddDPad {
@@ -556,6 +570,7 @@ pub enum Command {
         name: String,
         handler: String,
         rect: Rect,
+        #[cfg_attr(test, schemars(with = "Vec<Bytes>"))]
         states: Vec<serde_bytes::ByteBuf>,
         deadzone: f32,
         radial: bool,
@@ -634,7 +649,7 @@ pub enum Command {
         index: u32,
         name: String,
         asset: String,
-        #[serde(with = "serde_bytes")]
+        #[serde(with = "Bytes")]
         artwork: Vec<u8>,
     },
     RemoveObject {

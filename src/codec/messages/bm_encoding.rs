@@ -3,12 +3,13 @@
 
 use crate::codec::Result;
 use crate::codec::bm_stream::BMStream;
-use crate::codec::object::Object;
+use crate::codec::object::BMObject;
 
 use serde::{Deserialize, Serialize};
 
 #[non_exhaustive]
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 pub enum Value {
     String(String),
     Bool(bool),
@@ -18,7 +19,7 @@ pub enum Value {
     U32(u32),
     F32(f32),
     F64(f64),
-    Object(Object),
+    Object(BMObject),
 }
 
 pub struct BMEncoding;
@@ -27,7 +28,7 @@ impl BMEncoding {
     pub fn decode<B: AsRef<[u8]>>(input: &mut BMStream<B>) -> Result<Value> {
         let tag = input.read_utf()?;
         Ok(match tag.as_str() {
-            "@" => Value::Object(Object::decode(input)?),
+            "@" => Value::Object(BMObject::decode(input)?),
             "i" => Value::I32(input.read_int()?),
             "I" => Value::U32(input.read_unsigned_int()?),
             "s" => Value::I16(input.read_short()?),

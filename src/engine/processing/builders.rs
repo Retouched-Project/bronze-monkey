@@ -18,7 +18,7 @@ use crate::codec::messages::orientation::Orientation;
 use crate::codec::messages::ping::Ping;
 use crate::codec::messages::touch::Touch;
 use crate::codec::messages::touch_set::TouchSet;
-use crate::codec::object::Object;
+use crate::codec::object::BMObject;
 use crate::devices::device_core::DeviceCore;
 use crate::engine::device_registry::DeviceRecord;
 use crate::engine::events::{Outgoing, Via};
@@ -51,7 +51,7 @@ impl Engine {
                 ChannelType::Bytes,
                 BMReliability::ReliableUnordered,
                 PacketType::Data,
-                Object::BMByteChunk(piece),
+                BMObject::BMByteChunk(piece),
             ));
             start += len;
             if start >= blob.len() {
@@ -73,10 +73,10 @@ impl Engine {
             return_method: return_method.map(|s| s.to_string()),
             params,
         };
-        self.build_object_bytes(Object::BMInvoke(invoke))
+        self.build_object_bytes(BMObject::BMInvoke(invoke))
     }
 
-    pub(super) fn build_object_bytes(&self, obj: Object) -> Result<Vec<u8>> {
+    pub(super) fn build_object_bytes(&self, obj: BMObject) -> Result<Vec<u8>> {
         let mut out = BMStream::new();
         obj.encode_with_marker(&mut out)?;
         Ok(out.into_inner())
@@ -88,7 +88,7 @@ impl Engine {
         channel: ChannelType,
         reliability: impl Into<Option<BMReliability>>,
         pkt_type: PacketType,
-        obj: Object,
+        obj: BMObject,
     ) -> Vec<Outgoing> {
         match self.build_object_bytes(obj) {
             Ok(msg) => self.make_packet(target, channel, reliability.into(), pkt_type, Some(msg)),
@@ -146,7 +146,7 @@ impl Engine {
             ChannelType::DPad,
             BMReliability::ReliableUnordered,
             PacketType::Data,
-            Object::DPadUpdate(DPadUpdate::new(x, y)),
+            BMObject::DPadUpdate(DPadUpdate::new(x, y)),
         )
     }
 
@@ -161,7 +161,7 @@ impl Engine {
             ChannelType::Touch,
             reliability,
             PacketType::Data,
-            Object::TouchSet(TouchSet { touches }),
+            BMObject::TouchSet(TouchSet { touches }),
         )
     }
 
@@ -178,7 +178,7 @@ impl Engine {
             ChannelType::Acceleration,
             reliability,
             PacketType::Data,
-            Object::Acceleration(Acceleration::new(x, y, z)),
+            BMObject::Acceleration(Acceleration::new(x, y, z)),
         )
     }
 
@@ -266,7 +266,7 @@ impl Engine {
             ChannelType::Gyro,
             reliability,
             PacketType::Data,
-            Object::BMGyro(BMGyro::new(x, y, z)),
+            BMObject::BMGyro(BMGyro::new(x, y, z)),
         )
     }
 
@@ -284,7 +284,7 @@ impl Engine {
             ChannelType::Orientation,
             reliability,
             PacketType::Data,
-            Object::Orientation(Orientation::new(x, y, z, w)),
+            BMObject::Orientation(Orientation::new(x, y, z, w)),
         )
     }
 
@@ -453,7 +453,7 @@ impl Engine {
     ) -> Vec<Outgoing> {
         self.state.local_info = Some(info.clone());
 
-        let mut params = vec![Value::Object(Object::BMRegistryInfo(info))];
+        let mut params = vec![Value::Object(BMObject::BMRegistryInfo(info))];
         if let Some(d) = domain {
             params.push(Value::String(d));
         }
@@ -494,7 +494,7 @@ impl Engine {
             target,
             methods::REGISTRY_UPDATE,
             Some(return_method),
-            vec![Value::Object(Object::BMRegistryInfo(info))],
+            vec![Value::Object(BMObject::BMRegistryInfo(info))],
         )
     }
 
@@ -520,8 +520,11 @@ impl Engine {
         dest_info: BMRegistryInfo,
         inner: BMInvoke,
     ) -> Vec<Outgoing> {
-        let inner_obj = Value::Object(Object::BMInvoke(inner));
-        let params = vec![Value::Object(Object::BMRegistryInfo(dest_info)), inner_obj];
+        let inner_obj = Value::Object(BMObject::BMInvoke(inner));
+        let params = vec![
+            Value::Object(BMObject::BMRegistryInfo(dest_info)),
+            inner_obj,
+        ];
         self.make_invoke_packet(target, methods::REGISTRY_RELAY, Some(""), params)
     }
 
@@ -535,7 +538,7 @@ impl Engine {
             id: 0,
             method: methods::DEVICE_CONNECT_REQUESTED.to_string(),
             return_method: None,
-            params: vec![Value::Object(Object::BMRegistryInfo(controller_info))],
+            params: vec![Value::Object(BMObject::BMRegistryInfo(controller_info))],
         };
         self.make_registry_relay(target, game_info, inner)
     }
@@ -585,7 +588,7 @@ impl Engine {
             ChannelType::Broadcast,
             BMReliability::Unreliable,
             PacketType::Ping,
-            Object::Ping(ping),
+            BMObject::Ping(ping),
         )
     }
 
@@ -601,7 +604,7 @@ impl Engine {
             ChannelType::Message,
             BMReliability::ReliableUnordered,
             PacketType::Ack,
-            Object::AckPacket(ack),
+            BMObject::AckPacket(ack),
         )
     }
 
@@ -899,8 +902,9 @@ mod session_tests {
         deserialize_message(outgoing.message(), &mut pkt).expect("an outgoing holds a message");
         let msg = pkt.message.expect("and the message holds an object");
         let mut cur = crate::codec::bm_stream::BMStream::view(msg.as_slice());
-        let invoke = match crate::codec::object::Object::decode(&mut cur).expect("which decodes") {
-            crate::codec::object::Object::BMInvoke(inv) => inv,
+        let invoke = match crate::codec::object::BMObject::decode(&mut cur).expect("which decodes")
+        {
+            crate::codec::object::BMObject::BMInvoke(inv) => inv,
             other => panic!("expected an invoke, got {other:?}"),
         };
         let tags: Vec<&str> = invoke
@@ -1056,8 +1060,8 @@ mod session_tests {
                 deserialize_message(o.message(), &mut pkt).ok()?;
                 let msg = pkt.message?;
                 let mut cur = crate::codec::bm_stream::BMStream::view(msg.as_slice());
-                match crate::codec::object::Object::decode(&mut cur).ok()? {
-                    crate::codec::object::Object::BMInvoke(inv) => Some(inv.method),
+                match crate::codec::object::BMObject::decode(&mut cur).ok()? {
+                    crate::codec::object::BMObject::BMInvoke(inv) => Some(inv.method),
                     _ => None,
                 }
             })
@@ -1094,8 +1098,8 @@ mod session_tests {
         deserialize_message(outgoing.message(), &mut pkt).expect("an outgoing holds a message");
         let msg = pkt.message.expect("and the message holds an object");
         let mut cur = crate::codec::bm_stream::BMStream::view(msg.as_slice());
-        match crate::codec::object::Object::decode(&mut cur).expect("which decodes") {
-            crate::codec::object::Object::BMInvoke(inv) => {
+        match crate::codec::object::BMObject::decode(&mut cur).expect("which decodes") {
+            crate::codec::object::BMObject::BMInvoke(inv) => {
                 format!("{} {:?}", inv.method, inv.params)
             }
             other => panic!("expected an invoke, got {other:?}"),

@@ -5,7 +5,7 @@ use super::{Engine, ReceivedInvoke};
 use crate::codec::bm_stream::BMStream;
 use crate::codec::externals::bm_packet::BMPacket;
 use crate::codec::messages::bm_byte_chunk::BMByteChunk;
-use crate::codec::object::Object;
+use crate::codec::object::BMObject;
 use crate::devices::bm_address::BMAddress;
 use crate::devices::device_core::DeviceCore;
 use crate::engine::device_registry::DeviceRecord;
@@ -157,8 +157,8 @@ impl Engine {
         let mut udp_port = 0;
         if let Some(msg) = &pkt.message {
             let mut cur = BMStream::view(msg.as_slice());
-            match Object::decode(&mut cur) {
-                Ok(Object::AckPacket(ack)) => udp_port = ack.device_address.unreliable_port,
+            match BMObject::decode(&mut cur) {
+                Ok(BMObject::AckPacket(ack)) => udp_port = ack.device_address.unreliable_port,
                 Ok(_) => {}
                 Err(e) => log::debug!("ack decode failed: {e}"),
             }
@@ -189,9 +189,9 @@ impl Engine {
             && !msg.is_empty()
         {
             let mut cur = BMStream::view(msg.as_slice());
-            match Object::decode(&mut cur) {
+            match BMObject::decode(&mut cur) {
                 Ok(obj) => match obj {
-                    Object::BMInvoke(inv) => self.handle_invoke(
+                    BMObject::BMInvoke(inv) => self.handle_invoke(
                         ReceivedInvoke {
                             method: inv.method,
                             return_method: inv.return_method,
@@ -200,34 +200,34 @@ impl Engine {
                         Some(pkt.device_id.clone()),
                         out,
                     ),
-                    Object::BMByteChunk(chunk) => {
+                    BMObject::BMByteChunk(chunk) => {
                         let device_id = pkt.device_id.clone();
                         self.handle_chunk(device_id, chunk, out);
                     }
-                    Object::TouchSet(ts) => out.events.push(Event::Touch {
+                    BMObject::TouchSet(ts) => out.events.push(Event::Touch {
                         sender: pkt.device_id.clone(),
                         touches: ts.touches,
                     }),
-                    Object::Acceleration(a) => out.events.push(Event::Accel {
+                    BMObject::Acceleration(a) => out.events.push(Event::Accel {
                         sender: pkt.device_id.clone(),
                         x: a.x,
                         y: a.y,
                         z: a.z,
                     }),
-                    Object::BMGyro(g) => out.events.push(Event::Gyro {
+                    BMObject::BMGyro(g) => out.events.push(Event::Gyro {
                         sender: pkt.device_id.clone(),
                         x: g.x,
                         y: g.y,
                         z: g.z,
                     }),
-                    Object::Orientation(o) => out.events.push(Event::Orientation {
+                    BMObject::Orientation(o) => out.events.push(Event::Orientation {
                         sender: pkt.device_id.clone(),
                         x: o.x,
                         y: o.y,
                         z: o.z,
                         w: o.w,
                     }),
-                    Object::DPadUpdate(d) => out.events.push(Event::DPad {
+                    BMObject::DPadUpdate(d) => out.events.push(Event::DPad {
                         sender: pkt.device_id.clone(),
                         x: d.x,
                         y: d.y,
@@ -779,7 +779,7 @@ mod tests {
 
     fn chunk(start_byte: i32, total_size: i32, data: &[u8]) -> Vec<u8> {
         let mut message = BMStream::new();
-        Object::BMByteChunk(BMByteChunk {
+        BMObject::BMByteChunk(BMByteChunk {
             set_id: "controlScheme".to_string(),
             start_byte,
             chunk_size: data.len() as i32,

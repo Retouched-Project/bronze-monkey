@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 // parameter list; the value itself is encoded by BMEncoding, this type is just
 // the protocol object (class id 3) wrapping it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(transparent)]
 pub struct BMParameter {
     pub value: Value,
@@ -52,7 +53,7 @@ impl BMParameter {
 mod tests {
     use super::*;
     use crate::codec::bm_stream::BMStream;
-    use crate::codec::object::Object;
+    use crate::codec::object::BMObject;
 
     fn round_trip(value: Value) -> Value {
         let param = BMParameter::new(value);
@@ -87,13 +88,13 @@ mod tests {
 
     #[test]
     fn object_value_round_trips() {
-        let inner = Value::Object(Object::StringLiteral(
+        let inner = Value::Object(BMObject::StringLiteral(
             crate::codec::messages::string_literal::StringLiteral {
                 value: "hello".into(),
             },
         ));
         match round_trip(inner) {
-            Value::Object(Object::StringLiteral(s)) => assert_eq!(s.value, "hello"),
+            Value::Object(BMObject::StringLiteral(s)) => assert_eq!(s.value, "hello"),
             other => panic!("expected StringLiteral object, got {other:?}"),
         }
     }

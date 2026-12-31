@@ -6,11 +6,12 @@ use crate::codec::bm_stream::BMStream;
 use crate::codec::externals::registry;
 use crate::codec::messages::bm_encoding::Value;
 use crate::codec::messages::bm_parameter::BMParameter;
-use crate::codec::object::Object;
+use crate::codec::object::BMObject;
 
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all = "camelCase"))]
 pub struct BMInvoke {
     pub id: i32,
@@ -36,9 +37,9 @@ impl BMInvoke {
         let initial_cap = (count as usize).min(1024);
         let mut params = Vec::with_capacity(initial_cap);
         for _ in 0..count {
-            let obj = Object::decode(input)?;
+            let obj = BMObject::decode(input)?;
             match obj {
-                Object::BMParameter(p) => params.push(p.value),
+                BMObject::BMParameter(p) => params.push(p.value),
                 other => params.push(Value::Object(other)),
             }
         }
@@ -56,7 +57,7 @@ impl BMInvoke {
         out.write_utf(self.return_method.as_deref().unwrap_or(""))?;
         out.write_int(self.params.len() as i32)?;
         for p in &self.params {
-            let obj = Object::BMParameter(Box::new(BMParameter::new(p.clone())));
+            let obj = BMObject::BMParameter(Box::new(BMParameter::new(p.clone())));
             obj.encode_with_marker(out)?;
         }
         Ok(())
@@ -64,7 +65,7 @@ impl BMInvoke {
 
     pub fn to_object_bytes(&self) -> Result<Vec<u8>> {
         let mut tmp = BMStream::new();
-        let obj = Object::BMInvoke(self.clone());
+        let obj = BMObject::BMInvoke(self.clone());
         obj.encode_with_marker(&mut tmp)?;
         Ok(tmp.into_inner())
     }
@@ -90,8 +91,8 @@ mod tests {
 
         let bytes = invoke.to_object_bytes().unwrap();
         let mut cur = BMStream::view(&bytes);
-        let decoded = match Object::decode(&mut cur).unwrap() {
-            Object::BMInvoke(i) => i,
+        let decoded = match BMObject::decode(&mut cur).unwrap() {
+            BMObject::BMInvoke(i) => i,
             other => panic!("expected BMInvoke, got {other:?}"),
         };
 
@@ -115,8 +116,8 @@ mod tests {
         };
         let bytes = invoke.to_object_bytes().unwrap();
         let mut cur = BMStream::view(&bytes);
-        let decoded = match Object::decode(&mut cur).unwrap() {
-            Object::BMInvoke(i) => i,
+        let decoded = match BMObject::decode(&mut cur).unwrap() {
+            BMObject::BMInvoke(i) => i,
             other => panic!("expected BMInvoke, got {other:?}"),
         };
         assert_eq!(decoded.return_method, None);

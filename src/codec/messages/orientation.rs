@@ -8,6 +8,7 @@ use crate::codec::externals::registry;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct Orientation {
     pub x: f32,
     pub y: f32,

@@ -8,6 +8,7 @@ use crate::codec::externals::registry;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct StringLiteral {
     pub value: String,
 }
