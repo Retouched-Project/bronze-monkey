@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 ddavef/KinteLiX bronze-monkey
 
-use super::{Field, Kind, Shape, Type, UPDATE};
+use super::{Field, Kind, Shape, Type, UPDATE, camel_case};
 use std::fmt::Write;
 
 /// The enums are left out: wasm-bindgen writes those itself.
@@ -50,6 +50,7 @@ fn interface(
     }
     for field in fields {
         comment(out, "    ", &field.doc);
+        // The wasm binding names its keys the way JavaScript does.
         let name = camel_case(&field.name);
         // What is not there comes back as undefined, and null is taken too.
         let _ = match (field.required, &field.kind) {
@@ -90,16 +91,4 @@ fn hint(kind: &Kind) -> String {
         },
         Kind::Named(name) => name.clone(),
     }
-}
-
-/// The wasm binding names its keys the way JavaScript does.
-fn camel_case(name: &str) -> String {
-    let mut words = name.split('_');
-    let first = words.next().unwrap_or_default().to_string();
-    words.fold(first, |mut name, word| {
-        let mut letters = word.chars();
-        name.extend(letters.next().map(|c| c.to_ascii_uppercase()));
-        name.push_str(letters.as_str());
-        name
-    })
 }

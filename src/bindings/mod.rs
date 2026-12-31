@@ -10,6 +10,7 @@
 //!
 //! `UPDATE_BINDINGS=1 cargo test bindings`
 
+mod dart;
 mod python;
 mod typescript;
 
@@ -39,6 +40,7 @@ struct Field {
     /// Whether the key is always there. A type the library takes may leave out
     /// what it has a default for, one it only gives never leaves out anything.
     required: bool,
+    default: Option<Json>,
     doc: Option<String>,
 }
 
@@ -62,6 +64,10 @@ enum Shape {
 struct Type {
     name: String,
     shape: Shape,
+    /// Whether the library is ever handed one.
+    taken: bool,
+    /// Whether the library ever hands one out.
+    given: bool,
     doc: Option<String>,
 }
 
@@ -116,7 +122,10 @@ fn given() -> Schemas {
 /// Every type that crosses, each after the ones it is made of.
 fn types() -> Vec<Type> {
     let (taken, given) = (taken(), given());
+    let names = |schemas: &Schemas| schemas.definitions.keys().cloned().collect();
     let mut reader = Reader {
+        taken: names(&taken),
+        given: names(&given),
         definitions: given.definitions,
         seen: BTreeSet::new(),
         types: Vec::new(),
@@ -176,7 +185,20 @@ fn last_word(name: &str) -> &str {
     &name[name.rfind(char::is_uppercase).unwrap_or(0)..]
 }
 
+fn camel_case(name: &str) -> String {
+    let mut words = name.split('_');
+    let first = words.next().unwrap_or_default().to_string();
+    words.fold(first, |mut name, word| {
+        let mut letters = word.chars();
+        name.extend(letters.next().map(|c| c.to_ascii_uppercase()));
+        name.push_str(letters.as_str());
+        name
+    })
+}
+
 struct Reader {
+    taken: BTreeSet<String>,
+    given: BTreeSet<String>,
     definitions: Map<String, Json>,
     seen: BTreeSet<String>,
     types: Vec<Type>,
@@ -191,6 +213,8 @@ impl Reader {
         let ty = Type {
             name: name.to_string(),
             shape: self.shape(name, schema),
+            taken: self.taken.contains(name),
+            given: self.given.contains(name),
             doc: doc(schema),
         };
         let fields: Vec<&Field> = match &ty.shape {
@@ -255,6 +279,7 @@ impl Reader {
                 name: name.clone(),
                 kind: self.kind(property),
                 required: required.is_some_and(|names| names.contains(&name.as_str().into())),
+                default: property.get("default").cloned(),
                 doc: doc(property),
             })
             .collect()
@@ -318,6 +343,11 @@ fn the_python_types_are_up_to_date() {
 #[test]
 fn the_typescript_types_are_up_to_date() {
     check("src/engine/wasm.d.ts", |_| typescript::write(&types()));
+}
+
+#[test]
+fn the_dart_types_are_up_to_date() {
+    check("bronze_monkey.dart", |_| dart::write(&types()));
 }
 
 /// A signature that names a type nobody wrote would pass for `any` in a project
