@@ -25,6 +25,10 @@ use serde::{Deserialize, Serialize};
 pub struct Arrival {
     pub source: Option<String>,
     pub datagram: bool,
+    #[cfg_attr(
+        target_arch = "wasm32",
+        serde(deserialize_with = "crate::engine::wasm::time_from_js")
+    )]
     pub now_ms: Option<u64>,
 }
 

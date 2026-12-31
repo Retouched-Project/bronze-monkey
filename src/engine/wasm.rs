@@ -12,13 +12,16 @@ use console_error_panic_hook;
 use js_sys;
 use prost::Message;
 use serde_wasm_bindgen;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use wasm_bindgen::JsValue;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(typescript_custom_section)]
 const ERROR_TYPE: &str = "\
-/** What every call throws when the library refuses it. */
+/**
+ * What every call throws when the library refuses it. Treat anything else as a
+ * crash of the library: the object it happened in can no longer be used or
+ * freed, so drop it and create a new one. Other objects are not affected.
+ */
 export interface BronzeMonkeyError extends Error {
     readonly name: 'BronzeMonkeyError';
     readonly code: ErrorCode;
@@ -43,6 +46,28 @@ fn from_js<T: serde::de::DeserializeOwned>(value: JsValue) -> Result<T, CodedErr
 
 fn to_js<T: serde::Serialize>(value: &T) -> Result<JsValue, CodedError> {
     serde_wasm_bindgen::to_value(value).map_err(coded(ErrorCode::Encode))
+}
+
+/// The largest whole number that JavaScript can hold exactly.
+const MAX_TIME_MS: f64 = 9_007_199_254_740_991.0;
+
+/// A clock reading. JavaScript's own clocks may count fractions, which are cut.
+fn whole_ms(ms: f64) -> Result<u64, CodedError> {
+    if (0.0..=MAX_TIME_MS).contains(&ms) {
+        return Ok(ms as u64);
+    }
+    Err(CodedError::new(
+        ErrorCode::InvalidArgument,
+        format!("{ms} is not a time in milliseconds"),
+    ))
+}
+
+pub(crate) fn time_from_js<'de, D: serde::Deserializer<'de>>(
+    value: D,
+) -> Result<Option<u64>, D::Error> {
+    use serde::{Deserialize, de::Error};
+    let ms = Option::<f64>::deserialize(value)?;
+    ms.map(whole_ms).transpose().map_err(D::Error::custom)
 }
 
 #[wasm_bindgen]
@@ -179,44 +204,22 @@ impl BmEngineWasm {
         } else {
             from_js(arrival)?
         };
-        let result = catch_unwind(AssertUnwindSafe(|| {
-            self.inner.process_incoming(data, &arrival)
-        }));
-
-        match result {
-            Ok(out) => to_js(&out),
-            Err(_) => {
-                log::error!("panic in process_incoming");
-                Err(CodedError::new(
-                    ErrorCode::Panicked,
-                    "the library panicked in process_incoming",
-                ))
-            }
-        }
+        to_js(&self.inner.process_incoming(data, &arrival))
     }
 
     /// Tells the engine what time it is, in milliseconds on any monotonic
     /// clock the caller prefers.
     pub fn handle_time(&mut self, now_ms: f64) -> Result<JsValue, CodedError> {
-        let result = catch_unwind(AssertUnwindSafe(|| self.inner.handle_time(now_ms as u64)));
-        match result {
-            Ok(out) => to_js(&out),
-            Err(_) => {
-                log::error!("panic in handle_time");
-                Err(CodedError::new(
-                    ErrorCode::Panicked,
-                    "the library panicked in handle_time",
-                ))
-            }
-        }
+        to_js(&self.inner.handle_time(whole_ms(now_ms)?))
     }
 
     /// Throws when the command itself was wrong. A send to a peer that has
     /// since left is not an error and comes back as no outgoings at all.
     /// `now_ms` is the caller's clock, on whatever monotonic scale it keeps.
     /// A caller that passes nothing is never held back.
-    pub fn emit(&mut self, command: JsValue, now_ms: Option<u64>) -> Result<JsValue, CodedError> {
+    pub fn emit(&mut self, command: JsValue, now_ms: Option<f64>) -> Result<JsValue, CodedError> {
         let command: Command = from_js(command)?;
+        let now_ms = now_ms.map(whole_ms).transpose()?;
         to_js(&self.inner.emit(command, now_ms)?)
     }
 
