@@ -349,7 +349,7 @@ impl std::fmt::Display for EmitError {
                 write!(f, "nothing registered to introduce ourselves with")
             }
             EmitError::Encode(e) => write!(f, "the object would not encode: {e}"),
-            EmitError::BadScheme(e) => write!(f, "the control scheme would not parse: {e}"),
+            EmitError::BadScheme(e) => write!(f, "control scheme error: {e}"),
         }
     }
 }
