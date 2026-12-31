@@ -381,6 +381,26 @@ mod tests {
     }
 
     #[test]
+    fn a_framer_hands_over_bytes_and_not_lists_of_numbers() {
+        let framer = bm_framer_new(16);
+        let stream = crate::link::framing::frame(&[1, 200]);
+        let mut answer = Answer::new();
+        let fed = unsafe {
+            bm_framer_feed(
+                framer,
+                stream.as_ptr(),
+                stream.len(),
+                &mut answer.ptr,
+                &mut answer.len,
+            )
+        };
+        assert!(fed);
+        // A list of one, then two bytes behind the marker for binary data.
+        assert_eq!(answer.bytes(), [0x91, 0xC4, 2, 1, 200]);
+        unsafe { bm_framer_free(framer) };
+    }
+
+    #[test]
     fn having_no_scheme_yet_is_not_an_error() {
         let assembler = bm_scheme_assembler_new();
         let mut answer = Answer::new();

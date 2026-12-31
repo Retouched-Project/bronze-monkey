@@ -2,6 +2,7 @@
 // Copyright (C) 2026 ddavef/KinteLiX bronze-monkey
 
 use prost::Message;
+use serde_bytes::Bytes;
 
 use crate::codec::externals::bm_version::BMVersion;
 use crate::codec::externals::handshake::Handshake;
@@ -384,6 +385,7 @@ pub unsafe extern "C" fn bm_framer_feed(
             let messages = framer
                 .feed(data)
                 .map_err(coded(ErrorCode::MessageTooLong))?;
+            let messages: Vec<_> = messages.iter().map(|m| Bytes::new(m)).collect();
             out.pack(&messages)
         })
     })
