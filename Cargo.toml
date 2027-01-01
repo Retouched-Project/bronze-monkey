@@ -43,8 +43,12 @@ console_error_panic_hook = "0.1.7"
 getrandom = { version = "0.4", features = ["wasm_js"] }
 
 [dev-dependencies]
+rmpv = { version = "1", features = ["with-serde"] }
 schemars = { version = "1", features = ["preserve_order"] }
 serde_json = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
 
 [build-dependencies]
 prost-build = "0.14.3"

@@ -28,7 +28,6 @@ T? _optional<T>(Object? value, T Function(Object value) read) =>
             Shape::Struct(fields) => {
                 let class = Class {
                     types,
-                    ty,
                     parent: None,
                     tag: None,
                     name: &ty.name,
@@ -76,43 +75,37 @@ fn union(out: &mut String, types: &[Type], ty: &Type, variants: &[Variant]) {
     out.push('\n');
     comment(out, "", &ty.doc);
     let _ = write!(out, "sealed class {name} {{\n  const {name}();\n");
-    if ty.given {
-        let tagged = variants.iter().all(|v| v.tag.is_some());
-        let key = if tagged { "['type']" } else { ".keys.single" };
-        let _ = write!(
-            out,
-            "\n  factory {name}.fromMap(Map map) => switch (map{key}) {{\n"
-        );
-        for v in variants {
-            let class = &v.class;
-            let _ = match (&v.tag, v.fields.as_slice()) {
-                (Some(tag), []) => writeln!(out, "    '{tag}' => const {class}(),"),
-                (Some(tag), _) => writeln!(out, "    '{tag}' => {class}.fromMap(map),"),
-                (None, [field]) if matches!(field.kind, Kind::Null) => {
-                    writeln!(out, "    '{}' => const {class}(),", field.name)
-                }
-                (None, fields) => {
-                    let key = &fields[0].name;
-                    let value = read(types, &fields[0].kind, &format!("map['{key}']"));
-                    writeln!(out, "    '{key}' => {class}({value}),")
-                }
-            };
-        }
-        let _ = write!(
-            out,
-            "    final other => throw FormatException('No {name} is called $other'),\n  }};\n"
-        );
+    let tagged = variants.iter().all(|v| v.tag.is_some());
+    let key = if tagged { "['type']" } else { ".keys.single" };
+    let _ = write!(
+        out,
+        "\n  factory {name}.fromMap(Map map) => switch (map{key}) {{\n"
+    );
+    for v in variants {
+        let class = &v.class;
+        let _ = match (&v.tag, v.fields.as_slice()) {
+            (Some(tag), []) => writeln!(out, "    '{tag}' => const {class}(),"),
+            (Some(tag), _) => writeln!(out, "    '{tag}' => {class}.fromMap(map),"),
+            (None, [field]) if matches!(field.kind, Kind::Null) => {
+                writeln!(out, "    '{}' => const {class}(),", field.name)
+            }
+            (None, fields) => {
+                let key = &fields[0].name;
+                let value = read(types, &fields[0].kind, &format!("map['{key}']"));
+                writeln!(out, "    '{key}' => {class}({value}),")
+            }
+        };
     }
-    if ty.taken {
-        out.push_str("\n  Map<String, Object?> toMap();\n");
-    }
-    out.push_str("}\n");
+    let _ = write!(
+        out,
+        "    final other => throw FormatException('No {name} is called $other'),\n  }};\n"
+    );
+    out.push_str("\n  Map<String, Object?> toMap();\n}\n");
     for v in variants {
         match &v.tag {
             Some(tag) => {
                 let class = Class {
                     types,
-                    ty,
                     parent: Some(name),
                     tag: Some(tag),
                     name: &v.class,
@@ -145,19 +138,14 @@ fn wrapper(out: &mut String, types: &[Type], ty: &Type, variant: &Variant) {
             written(types, kind, "value", ".")
         }
     };
-    if ty.taken {
-        let _ = write!(
-            out,
-            "\n  @override\n  Map<String, Object?> toMap() => {{'{name}': {value}}};\n"
-        );
-    }
-    out.push_str("}\n");
+    let _ = write!(
+        out,
+        "\n  @override\n  Map<String, Object?> toMap() => {{'{name}': {value}}};\n}}\n"
+    );
 }
 
 struct Class<'a> {
     types: &'a [Type],
-    /// The type it is, or is a variant of.
-    ty: &'a Type,
     parent: Option<&'a str>,
     tag: Option<&'a str>,
     name: &'a str,
@@ -189,12 +177,10 @@ impl Class<'_> {
             out.push('\n');
         }
         self.constructor(out, fields);
-        if self.ty.given && !fields.is_empty() {
+        if !fields.is_empty() {
             self.reader(out, fields);
         }
-        if self.ty.taken {
-            self.writer(out, fields);
-        }
+        self.writer(out, fields);
         out.push_str("}\n");
     }
 
@@ -220,7 +206,7 @@ impl Class<'_> {
     fn default(&self, kind: &Kind, field: &Field) -> String {
         let value = field.default.as_ref();
         let written = match (kind, value) {
-            (Kind::Bool | Kind::Int | Kind::Float, Some(value)) => Some(value.to_string()),
+            (Kind::Bool | Kind::Int { .. } | Kind::Float, Some(value)) => Some(value.to_string()),
             (Kind::Str, Some(Json::String(text))) if text.is_empty() => Some("''".into()),
             (Kind::Named(name), Some(value)) => members(self.types, name)
                 .and_then(|members| members.iter().find(|(_, code)| *value == *code))
@@ -269,7 +255,7 @@ fn comment(out: &mut String, indent: &str, doc: &Option<String>) {
 }
 
 fn members<'a>(types: &'a [Type], name: &str) -> Option<&'a [(String, i64)]> {
-    match &types.iter().find(|ty| ty.name == name)?.shape {
+    match &super::find(types, name).shape {
         Shape::Choice(members) => Some(members),
         _ => None,
     }
@@ -278,7 +264,7 @@ fn members<'a>(types: &'a [Type], name: &str) -> Option<&'a [(String, i64)]> {
 fn hint(kind: &Kind) -> String {
     match kind {
         Kind::Str => "String".into(),
-        Kind::Int => "int".into(),
+        Kind::Int { .. } => "int".into(),
         Kind::Float => "double".into(),
         Kind::Bool => "bool".into(),
         Kind::Bytes => "Uint8List".into(),

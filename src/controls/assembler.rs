@@ -8,7 +8,7 @@ use prost::Message;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
-#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[cfg_attr(test, derive(serde::Deserialize, schemars::JsonSchema))]
 pub struct SchemeUpdate {
     #[serde(with = "Bytes")]
     pub scheme: Vec<u8>,
@@ -16,7 +16,7 @@ pub struct SchemeUpdate {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[cfg_attr(test, derive(serde::Deserialize, schemars::JsonSchema))]
 #[serde(tag = "type")]
 pub enum SchemeOffer {
     Updated(SchemeUpdate),

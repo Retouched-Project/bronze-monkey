@@ -11,20 +11,27 @@
 //! `UPDATE_BINDINGS=1 cargo test bindings`
 
 mod dart;
+mod payloads;
 mod python;
 mod typescript;
+#[cfg(target_arch = "wasm32")]
+mod wasm;
 
+use rmpv::Value;
 use schemars::generate::SchemaSettings;
 use schemars::{JsonSchema, SchemaGenerator};
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value as Json};
 use std::collections::BTreeSet;
 use std::path::Path;
+
+use payloads::{Optional, Samples};
 
 const UPDATE: &str = "UPDATE_BINDINGS=1 cargo test bindings";
 
 enum Kind {
     Str,
-    Int,
+    Int { min: i64, max: i64 },
     Float,
     Bool,
     Bytes,
@@ -64,15 +71,51 @@ enum Shape {
 struct Type {
     name: String,
     shape: Shape,
-    /// Whether the library is ever handed one.
-    taken: bool,
-    /// Whether the library ever hands one out.
-    given: bool,
     doc: Option<String>,
 }
 
+/// A type that crosses on its own, and not only as part of another.
+struct Root {
+    name: String,
+    round_trip: fn(&[u8]) -> Result<Vec<u8>, String>,
+    #[cfg(target_arch = "wasm32")]
+    through_javascript: fn(&[u8]) -> (wasm_bindgen::JsValue, Vec<u8>),
+}
+
+impl Root {
+    fn round_trip(&self, sample: &Value) -> Value {
+        let back = (self.round_trip)(&rmp_serde::to_vec(sample).unwrap())
+            .unwrap_or_else(|e| panic!("{} does not take {sample}: {e}", self.name));
+        payloads::widened(rmpv::decode::read_value(&mut &back[..]).unwrap())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn through_javascript(&self, sample: &Value) -> (wasm_bindgen::JsValue, Value) {
+        let (js, back) = (self.through_javascript)(&rmp_serde::to_vec(sample).unwrap());
+        let back = rmpv::decode::read_value(&mut &back[..]).unwrap();
+        (js, payloads::widened(back))
+    }
+}
+
+fn round_trip<T: Serialize + DeserializeOwned>(payload: &[u8]) -> Result<Vec<u8>, String> {
+    let value: T = rmp_serde::from_slice(payload).map_err(|e| e.to_string())?;
+    rmp_serde::to_vec_named(&value).map_err(|e| e.to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn through_javascript<T>(payload: &[u8]) -> (wasm_bindgen::JsValue, Vec<u8>)
+where
+    T: Serialize + DeserializeOwned,
+{
+    use crate::engine::wasm::{from_js, to_js};
+    let value: T = rmp_serde::from_slice(payload).unwrap();
+    let js = to_js(&value).unwrap();
+    let back: T = from_js(js.clone()).unwrap();
+    (js, rmp_serde::to_vec_named(&back).unwrap())
+}
+
 struct Schemas {
-    roots: Vec<String>,
+    roots: Vec<Root>,
     definitions: Map<String, Json>,
 }
 
@@ -84,9 +127,17 @@ macro_rules! schemas {
     }};
 }
 
-fn root<T: JsonSchema>(generator: &mut SchemaGenerator) -> String {
+fn root<T>(generator: &mut SchemaGenerator) -> Root
+where
+    T: JsonSchema + Serialize + DeserializeOwned,
+{
     generator.subschema_for::<T>();
-    T::schema_name().into_owned()
+    Root {
+        name: T::schema_name().into_owned(),
+        round_trip: round_trip::<T>,
+        #[cfg(target_arch = "wasm32")]
+        through_javascript: through_javascript::<T>,
+    }
 }
 
 /// What a caller hands to the library.
@@ -122,10 +173,7 @@ fn given() -> Schemas {
 /// Every type that crosses, each after the ones it is made of.
 fn types() -> Vec<Type> {
     let (taken, given) = (taken(), given());
-    let names = |schemas: &Schemas| schemas.definitions.keys().cloned().collect();
     let mut reader = Reader {
-        taken: names(&taken),
-        given: names(&given),
         definitions: given.definitions,
         seen: BTreeSet::new(),
         types: Vec::new(),
@@ -142,8 +190,8 @@ fn types() -> Vec<Type> {
         }
         reader.definitions.insert(name, schema);
     }
-    for name in taken.roots.into_iter().chain(given.roots) {
-        reader.visit(&name);
+    for root in taken.roots.iter().chain(&given.roots) {
+        reader.visit(&root.name);
     }
     let mut names = BTreeSet::new();
     for ty in &reader.types {
@@ -196,9 +244,34 @@ fn camel_case(name: &str) -> String {
     })
 }
 
+fn find<'a>(types: &'a [Type], name: &str) -> &'a Type {
+    let found = types.iter().find(|ty| ty.name == name);
+    found.unwrap_or_else(|| panic!("nothing is called {name}"))
+}
+
+/// What fits, which is never more than JavaScript can count to.
+fn integer(format: &str) -> Kind {
+    const SAFE: i64 = (1 << 53) - 1;
+    let most = |bits: u32| if bits > 53 { SAFE } else { (1 << bits) - 1 };
+    let bits = |prefix| {
+        format
+            .strip_prefix(prefix)
+            .map(|n: &str| n.parse().unwrap())
+    };
+    match (bits("uint"), bits("int")) {
+        (Some(bits), _) => Kind::Int {
+            min: 0,
+            max: most(bits),
+        },
+        (_, Some(bits)) => Kind::Int {
+            min: (-most(bits - 1) - 1).max(-SAFE),
+            max: most(bits - 1),
+        },
+        _ => panic!("no binding knows how to write a {format}"),
+    }
+}
+
 struct Reader {
-    taken: BTreeSet<String>,
-    given: BTreeSet<String>,
     definitions: Map<String, Json>,
     seen: BTreeSet<String>,
     types: Vec<Type>,
@@ -213,8 +286,6 @@ impl Reader {
         let ty = Type {
             name: name.to_string(),
             shape: self.shape(name, schema),
-            taken: self.taken.contains(name),
-            given: self.given.contains(name),
             doc: doc(schema),
         };
         let fields: Vec<&Field> = match &ty.shape {
@@ -306,7 +377,7 @@ impl Reader {
             (Some("string"), Some("bytes")) => Kind::Bytes,
             (Some("string"), None) => Kind::Str,
             (Some("boolean"), None) => Kind::Bool,
-            (Some("integer"), Some(_)) => Kind::Int,
+            (Some("integer"), Some(format)) => integer(format),
             (Some("number"), Some(_)) => Kind::Float,
             (Some("array"), None) => {
                 let items = &schema["items"];
@@ -324,8 +395,12 @@ impl Reader {
 fn check(file: &str, write: impl FnOnce(&str) -> String) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
     let current = std::fs::read_to_string(&path).unwrap_or_default();
-    let fresh = write(&current);
-    if current == fresh {
+    check_bytes(file, write(&current).into_bytes());
+}
+
+fn check_bytes(file: &str, fresh: Vec<u8>) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
+    if std::fs::read(&path).is_ok_and(|current| current == fresh) {
         return;
     }
     assert!(
@@ -348,6 +423,52 @@ fn the_typescript_types_are_up_to_date() {
 #[test]
 fn the_dart_types_are_up_to_date() {
     check("bronze_monkey.dart", |_| dart::write(&types()));
+}
+
+fn samples() -> Vec<(String, Vec<Value>)> {
+    let mut roots = taken().roots;
+    let known: BTreeSet<String> = roots.iter().map(|root| root.name.clone()).collect();
+    roots.extend(
+        given()
+            .roots
+            .into_iter()
+            .filter(|r| !known.contains(&r.name)),
+    );
+    payloads::all(&types(), &roots)
+}
+
+#[test]
+fn every_payload_is_what_its_type_says() {
+    let types = types();
+    for root in taken().roots.iter().chain(&given().roots) {
+        for sample in Samples::new(&types, Optional::Tried).of(&root.name) {
+            assert_eq!(root.round_trip(&sample), sample, "{}", root.name);
+        }
+    }
+}
+
+#[test]
+fn what_a_caller_leaves_out_gets_its_default() {
+    let types = types();
+    for root in taken().roots {
+        let given = Samples::new(&types, Optional::LeftOut).of(&root.name);
+        let meant = Samples::new(&types, Optional::Defaulted).of(&root.name);
+        for (given, meant) in given.iter().zip(meant) {
+            assert_eq!(root.round_trip(given), meant, "{}", root.name);
+        }
+    }
+}
+
+#[test]
+fn the_payloads_are_up_to_date() {
+    let payloads = samples();
+    check("tests/payloads/payloads.py", |_| {
+        payloads::python(&payloads)
+    });
+    check_bytes(
+        "tests/payloads/payloads.msgpack",
+        payloads::msgpack(&payloads),
+    );
 }
 
 /// A signature that names a type nobody wrote would pass for `any` in a project

@@ -8,7 +8,7 @@ use serde::Serialize;
 // Versions a consumer can query and display: the bronze-monkey library version
 // and the Brass Monkey protocol (handshake) version it speaks.
 #[derive(Debug, Clone, Serialize)]
-#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[cfg_attr(test, derive(serde::Deserialize, schemars::JsonSchema))]
 #[cfg_attr(target_arch = "wasm32", serde(rename_all = "camelCase"))]
 pub struct VersionInfo {
     pub library: String,

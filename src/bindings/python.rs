@@ -97,7 +97,7 @@ fn comment(out: &mut String, doc: &Option<String>) {
 fn hint(types: &[Type], kind: &Kind) -> String {
     match kind {
         Kind::Str => "str".into(),
-        Kind::Int => "int".into(),
+        Kind::Int { .. } => "int".into(),
         Kind::Float => "float".into(),
         Kind::Bool => "bool".into(),
         Kind::Bytes => "bytes".into(),

@@ -80,7 +80,7 @@ fn comment(out: &mut String, indent: &str, doc: &Option<String>) {
 fn hint(kind: &Kind) -> String {
     match kind {
         Kind::Str => "string".into(),
-        Kind::Int | Kind::Float => "number".into(),
+        Kind::Int { .. } | Kind::Float => "number".into(),
         Kind::Bool => "boolean".into(),
         Kind::Bytes => "Uint8Array".into(),
         Kind::Null => "null | undefined".into(),

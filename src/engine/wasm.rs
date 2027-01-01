@@ -39,7 +39,7 @@ impl From<CodedError> for JsValue {
     }
 }
 
-fn from_js<T: serde::de::DeserializeOwned>(value: JsValue) -> Result<T, CodedError> {
+pub(crate) fn from_js<T: serde::de::DeserializeOwned>(value: JsValue) -> Result<T, CodedError> {
     serde_wasm_bindgen::from_value(value).map_err(|e| {
         let message = e.to_string();
         let message = message.strip_prefix("Error: ").unwrap_or(&message);
@@ -47,7 +47,7 @@ fn from_js<T: serde::de::DeserializeOwned>(value: JsValue) -> Result<T, CodedErr
     })
 }
 
-fn to_js<T: serde::Serialize>(value: &T) -> Result<JsValue, CodedError> {
+pub(crate) fn to_js<T: serde::Serialize>(value: &T) -> Result<JsValue, CodedError> {
     serde_wasm_bindgen::to_value(value).map_err(coded(ErrorCode::Encode))
 }
 
