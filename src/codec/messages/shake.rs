@@ -9,7 +9,18 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
+#[serde(from = "()", into = "()")]
 pub struct Shake;
+
+impl From<()> for Shake {
+    fn from((): ()) -> Self {
+        Self
+    }
+}
+
+impl From<Shake> for () {
+    fn from(_: Shake) {}
+}
 
 impl Shake {
     pub const CLASS_ID: u32 = registry::BM_CLASS_ID_SHAKE;
