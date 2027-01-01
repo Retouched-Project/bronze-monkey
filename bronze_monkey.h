@@ -13,365 +13,255 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-
-
-
-
-#define CURRENT_MAJOR 1
-
-#define CURRENT_MINOR 7
-
-#define CURRENT_BUILD 0
-
-#define MIN_MAJOR 0
-
-#define MIN_MINOR 9
-
-#define MIN_BUILD 0
-
-#define BM_CLASS_ID_PACKET 0
-
-#define BM_CLASS_ID_ADDRESS 1
-
-#define BM_CLASS_ID_PARAMETER 3
-
-#define BM_CLASS_ID_INVOKE 4
-
-#define BM_CLASS_ID_ACCELERATION 5
-
-#define BM_CLASS_ID_TOUCH_SET 6
-
-#define BM_CLASS_ID_ACK_PACKET 9
-
-#define BM_CLASS_ID_PING 11
-
-#define BM_CLASS_ID_STRING_LITERAL 12
-
-#define BM_CLASS_ID_SHAKE 13
-
-#define BM_CLASS_ID_BYTE_CHUNK 14
-
-#define BM_CLASS_ID_REGISTRY_INFO 19
-
-#define BM_CLASS_ID_ARRAY 21
-
-#define BM_CLASS_ID_GYRO 22
-
-#define BM_CLASS_ID_ORIENTATION 23
-
-#define BM_CLASS_ID_DPAD_UPDATE 24
-
-#define BM_CLASS_ID_IPHONE_DEVICE 7
-
-#define BM_CLASS_ID_UNITY_DEVICE 8
-
-#define BM_CLASS_ID_ANDROID_DEVICE 10
-
-#define BM_CLASS_ID_NATIVE_DEVICE 15
-
-#define BM_CLASS_ID_PALM_DEVICE 16
-
-#define BM_CLASS_ID_SERVER_DEVICE 17
-
-#define BM_CLASS_ID_FLASH_DEVICE 18
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-#define DEFAULT_MAX_CHUNK_BYTES 65535
-
-#define DEFAULT_DEADZONE 0.25
-
-
-
-#define PREFIX_LEN 16
-
-/**
- * Longest message that will be accepted before the stream is treated as
- * corrupt. Control schemes are the only large messages and they
- * use BMByteChunk to split messages into smaller chunks anyway.
- */
-#define MAX_MESSAGE_LEN ((5 * 1024) * 1024)
-
-#define LENGTH_PREFIX_LEN 4
-
-enum DeviceType
+enum BmDeviceType
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : int32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-    DeviceType_Any = 0,
-    DeviceType_Unity = 1,
-    DeviceType_IPhone = 2,
-    DeviceType_Flash = 3,
-    DeviceType_Android = 4,
-    DeviceType_Native = 5,
-    DeviceType_Palm = 6,
-    DeviceType_Server = 7,
+    BM_DEVICE_TYPE_ANY = 0,
+    BM_DEVICE_TYPE_UNITY = 1,
+    BM_DEVICE_TYPE_IPHONE = 2,
+    BM_DEVICE_TYPE_FLASH = 3,
+    BM_DEVICE_TYPE_ANDROID = 4,
+    BM_DEVICE_TYPE_NATIVE = 5,
+    BM_DEVICE_TYPE_PALM = 6,
+    BM_DEVICE_TYPE_SERVER = 7,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
-typedef enum DeviceType DeviceType;
+typedef enum BmDeviceType BmDeviceType;
 #else
-typedef int32_t DeviceType;
+typedef int32_t BmDeviceType;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
-enum PacketType
+enum BmPacketType
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : int32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-    PacketType_Data = 0,
-    PacketType_Ping = 1,
-    PacketType_Ack = 2,
-    PacketType_Echo = 3,
-    PacketType_Analysis = 4,
-    PacketType_KeepAlive = 5,
+    BM_PACKET_TYPE_DATA = 0,
+    BM_PACKET_TYPE_PING = 1,
+    BM_PACKET_TYPE_ACK = 2,
+    BM_PACKET_TYPE_ECHO = 3,
+    BM_PACKET_TYPE_ANALYSIS = 4,
+    BM_PACKET_TYPE_KEEP_ALIVE = 5,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
-typedef enum PacketType PacketType;
+typedef enum BmPacketType BmPacketType;
 #else
-typedef int32_t PacketType;
+typedef int32_t BmPacketType;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
-enum TouchState
+enum BmTouchState
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : int32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-    TouchState_Began = 1,
-    TouchState_Moved = 2,
-    TouchState_Stationary = 3,
-    TouchState_Ended = 4,
-    TouchState_Cancelled = 5,
+    BM_TOUCH_STATE_BEGAN = 1,
+    BM_TOUCH_STATE_MOVED = 2,
+    BM_TOUCH_STATE_STATIONARY = 3,
+    BM_TOUCH_STATE_ENDED = 4,
+    BM_TOUCH_STATE_CANCELLED = 5,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
-typedef enum TouchState TouchState;
+typedef enum BmTouchState BmTouchState;
 #else
-typedef int32_t TouchState;
+typedef int32_t BmTouchState;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
-enum ControlMode
+enum BmControlMode
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : int32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-    ControlMode_Game = 0,
-    ControlMode_Text = 1,
-    ControlMode_Nav = 2,
-    ControlMode_Wait = 3,
+    BM_CONTROL_MODE_GAME = 0,
+    BM_CONTROL_MODE_TEXT = 1,
+    BM_CONTROL_MODE_NAV = 2,
+    BM_CONTROL_MODE_WAIT = 3,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
-typedef enum ControlMode ControlMode;
+typedef enum BmControlMode BmControlMode;
 #else
-typedef int32_t ControlMode;
+typedef int32_t BmControlMode;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
-enum ChannelType
+enum BmChannelType
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : int32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-    ChannelType_Broadcast = 0,
-    ChannelType_Acceleration = 1,
-    ChannelType_Touch = 2,
-    ChannelType_Message = 3,
-    ChannelType_String = 4,
-    ChannelType_Bytes = 5,
-    ChannelType_Gyro = 6,
-    ChannelType_Orientation = 7,
-    ChannelType_DPad = 8,
+    BM_CHANNEL_TYPE_BROADCAST = 0,
+    BM_CHANNEL_TYPE_ACCELERATION = 1,
+    BM_CHANNEL_TYPE_TOUCH = 2,
+    BM_CHANNEL_TYPE_MESSAGE = 3,
+    BM_CHANNEL_TYPE_STRING = 4,
+    BM_CHANNEL_TYPE_BYTES = 5,
+    BM_CHANNEL_TYPE_GYRO = 6,
+    BM_CHANNEL_TYPE_ORIENTATION = 7,
+    BM_CHANNEL_TYPE_DPAD = 8,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
-typedef enum ChannelType ChannelType;
+typedef enum BmChannelType BmChannelType;
 #else
-typedef int32_t ChannelType;
+typedef int32_t BmChannelType;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
-enum BMReliability
+enum BmReliability
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : int32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-    BMReliability_Unreliable = 0,
-    BMReliability_ReliableUnordered = 1,
-    BMReliability_ReliableOrdered = 2,
+    BM_RELIABILITY_UNRELIABLE = 0,
+    BM_RELIABILITY_RELIABLE_UNORDERED = 1,
+    BM_RELIABILITY_RELIABLE_ORDERED = 2,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
-typedef enum BMReliability BMReliability;
+typedef enum BmReliability BmReliability;
 #else
-typedef int32_t BMReliability;
+typedef int32_t BmReliability;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
 /**
  * Which side of a connection speaks first.
  */
-enum LinkRole
+enum BmLinkRole
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : int32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-    LinkRole_Initiator = 0,
-    LinkRole_Responder = 1,
+    BM_LINK_ROLE_INITIATOR = 0,
+    BM_LINK_ROLE_RESPONDER = 1,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
-typedef enum LinkRole LinkRole;
+typedef enum BmLinkRole BmLinkRole;
 #else
-typedef int32_t LinkRole;
+typedef int32_t BmLinkRole;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
-enum LogLevel
+enum BmLogLevel
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : int32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-    LogLevel_Error = 1,
-    LogLevel_Warn = 2,
-    LogLevel_Info = 3,
-    LogLevel_Debug = 4,
-    LogLevel_Trace = 5,
+    BM_LOG_LEVEL_ERROR = 1,
+    BM_LOG_LEVEL_WARN = 2,
+    BM_LOG_LEVEL_INFO = 3,
+    BM_LOG_LEVEL_DEBUG = 4,
+    BM_LOG_LEVEL_TRACE = 5,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
-typedef enum LogLevel LogLevel;
+typedef enum BmLogLevel BmLogLevel;
 #else
-typedef int32_t LogLevel;
+typedef int32_t BmLogLevel;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
-enum Sensor
+enum BmSensor
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : int32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-    Sensor_Touch = 0,
-    Sensor_Accel = 1,
-    Sensor_Gyro = 2,
-    Sensor_Orientation = 3,
+    BM_SENSOR_TOUCH = 0,
+    BM_SENSOR_ACCEL = 1,
+    BM_SENSOR_GYRO = 2,
+    BM_SENSOR_ORIENTATION = 3,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
-typedef enum Sensor Sensor;
+typedef enum BmSensor BmSensor;
 #else
-typedef int32_t Sensor;
+typedef int32_t BmSensor;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
-enum TouchPhase
+enum BmTouchPhase
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : int32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-    TouchPhase_Began = 1,
-    TouchPhase_Moved = 2,
-    TouchPhase_Ended = 4,
-    TouchPhase_Cancelled = 5,
+    BM_TOUCH_PHASE_BEGAN = 1,
+    BM_TOUCH_PHASE_MOVED = 2,
+    BM_TOUCH_PHASE_ENDED = 4,
+    BM_TOUCH_PHASE_CANCELLED = 5,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
-typedef enum TouchPhase TouchPhase;
+typedef enum BmTouchPhase BmTouchPhase;
 #else
-typedef int32_t TouchPhase;
+typedef int32_t BmTouchPhase;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
-enum VersionCheck
+enum BmVersionCheck
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : int32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-    VersionCheck_Compatible = 0,
-    VersionCheck_LocalTooOld = 1,
-    VersionCheck_RemoteTooOld = 2,
+    BM_VERSION_CHECK_COMPATIBLE = 0,
+    BM_VERSION_CHECK_LOCAL_TOO_OLD = 1,
+    BM_VERSION_CHECK_REMOTE_TOO_OLD = 2,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
-typedef enum VersionCheck VersionCheck;
+typedef enum BmVersionCheck BmVersionCheck;
 #else
-typedef int32_t VersionCheck;
+typedef int32_t BmVersionCheck;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
-enum ErrorCode
+enum BmErrorCode
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : int32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-    ErrorCode_InvalidArgument = 1,
-    ErrorCode_InvalidPayload = 2,
-    ErrorCode_DeviceIdRequired = 3,
-    ErrorCode_DeviceTypeRequired = 4,
-    ErrorCode_ScreenRequired = 5,
-    ErrorCode_ChunkSize = 6,
-    ErrorCode_EmptyTarget = 7,
-    ErrorCode_UnknownDevice = 8,
-    ErrorCode_NotRegistered = 9,
-    ErrorCode_Encode = 10,
-    ErrorCode_BadScheme = 11,
-    ErrorCode_BadMessage = 12,
-    ErrorCode_MessageTooLong = 13,
-    ErrorCode_Panicked = 14,
+    BM_ERROR_CODE_INVALID_ARGUMENT = 1,
+    BM_ERROR_CODE_INVALID_PAYLOAD = 2,
+    BM_ERROR_CODE_DEVICE_ID_REQUIRED = 3,
+    BM_ERROR_CODE_DEVICE_TYPE_REQUIRED = 4,
+    BM_ERROR_CODE_SCREEN_REQUIRED = 5,
+    BM_ERROR_CODE_CHUNK_SIZE = 6,
+    BM_ERROR_CODE_EMPTY_TARGET = 7,
+    BM_ERROR_CODE_UNKNOWN_DEVICE = 8,
+    BM_ERROR_CODE_NOT_REGISTERED = 9,
+    BM_ERROR_CODE_ENCODE = 10,
+    BM_ERROR_CODE_BAD_SCHEME = 11,
+    BM_ERROR_CODE_BAD_MESSAGE = 12,
+    BM_ERROR_CODE_MESSAGE_TOO_LONG = 13,
+    BM_ERROR_CODE_PANICKED = 14,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
-typedef enum ErrorCode ErrorCode;
+typedef enum BmErrorCode BmErrorCode;
 #else
-typedef int32_t ErrorCode;
+typedef int32_t BmErrorCode;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
-typedef struct Engine Engine;
+typedef struct BmEngine BmEngine;
 
 /**
  * Reassembles messages from a stream that arrives in arbitrary pieces.
  */
-typedef struct Framer Framer;
+typedef struct BmFramer BmFramer;
 
 /**
  * Tracks the version exchange for one connection.
  */
-typedef struct Handshaker Handshaker;
-
-/**
- * Turns completed control scheme chunk sets into a current, merged scheme.
- * Owns the scheme set id semantics and the parse/merge/dedup state so the
- * consumer never touches them. Independent of the BMEngine.
- */
-typedef struct SchemeAssembler SchemeAssembler;
+typedef struct BmHandshaker BmHandshaker;
 
 /**
  * Recognises a policy request at the head of a connection.
@@ -385,30 +275,37 @@ typedef struct SchemeAssembler SchemeAssembler;
  * begins with `<`, so a sniffer that kept looking would eventually mistake an
  * ordinary message for a request and hang up on a live session.
  */
-typedef struct Sniffer Sniffer;
+typedef struct BmPolicySniffer BmPolicySniffer;
+
+/**
+ * Turns completed control scheme chunk sets into a current, merged scheme.
+ * Owns the scheme set id semantics and the parse/merge/dedup state so the
+ * consumer never touches them. Independent of the BMEngine.
+ */
+typedef struct BmSchemeAssembler BmSchemeAssembler;
 
 #ifdef __cplusplus
 extern "C" {
 #endif // __cplusplus
 
-uintptr_t bm_handshake_bytes(uint8_t cur_major,
-                             uint8_t cur_minor,
-                             uint16_t cur_build,
-                             uint8_t min_major,
-                             uint8_t min_minor,
-                             uint16_t min_build,
-                             uint8_t *out_ptr,
-                             uintptr_t out_len);
+uintptr_t bm_handshake_with_version(uint8_t cur_major,
+                                    uint8_t cur_minor,
+                                    uint16_t cur_build,
+                                    uint8_t min_major,
+                                    uint8_t min_minor,
+                                    uint16_t min_build,
+                                    uint8_t *out_ptr,
+                                    uintptr_t out_len);
 
-uintptr_t bm_registry_count(void);
+uintptr_t bm_class_count(void);
 
-bool bm_registry_has(uint32_t id);
+bool bm_class_has(uint32_t id);
 
-uintptr_t bm_registry_ids(uint32_t *out, uintptr_t out_len);
+uintptr_t bm_class_ids(uint32_t *out, uintptr_t out_len);
 
-uintptr_t bm_registry_name_len(uint32_t id);
+uintptr_t bm_class_name_len(uint32_t id);
 
-uintptr_t bm_registry_name(uint32_t id, char *out, uintptr_t out_len);
+uintptr_t bm_class_name(uint32_t id, char *out, uintptr_t out_len);
 
 int32_t bm_last_error_code(void);
 
@@ -422,11 +319,11 @@ bool bm_generate_device_id(uint8_t **out_ptr, uintptr_t *out_len);
 
 bool bm_generate_app_id(uint8_t **out_ptr, uintptr_t *out_len);
 
-struct Engine *bm_engine_new(const uint8_t *mp_ptr, uintptr_t mp_len);
+struct BmEngine *bm_engine_new(const uint8_t *mp_ptr, uintptr_t mp_len);
 
-void bm_engine_free(struct Engine *ptr_engine);
+void bm_engine_free(struct BmEngine *ptr_engine);
 
-bool bm_engine_process_incoming(struct Engine *ptr_engine,
+bool bm_engine_process_incoming(struct BmEngine *ptr_engine,
                                 const uint8_t *payload,
                                 uintptr_t payload_len,
                                 const uint8_t *arrival,
@@ -438,12 +335,12 @@ bool bm_engine_process_incoming(struct Engine *ptr_engine,
  * Tells the engine what time it is, in milliseconds on any monotonic clock
  * the caller prefers.
  */
-bool bm_engine_handle_time(struct Engine *ptr_engine,
+bool bm_engine_handle_time(struct BmEngine *ptr_engine,
                            uint64_t now_ms,
                            uint8_t **out_ptr,
                            uintptr_t *out_len);
 
-bool bm_engine_emit(struct Engine *ptr_engine,
+bool bm_engine_emit(struct BmEngine *ptr_engine,
                     const uint8_t *cmd_ptr,
                     uintptr_t cmd_len,
                     uint64_t now_ms,
@@ -451,13 +348,13 @@ bool bm_engine_emit(struct Engine *ptr_engine,
                     uint8_t **out_ptr,
                     uintptr_t *out_len);
 
-bool bm_engine_registry(struct Engine *ptr_engine, uint8_t **out_ptr, uintptr_t *out_len);
+bool bm_engine_registry(struct BmEngine *ptr_engine, uint8_t **out_ptr, uintptr_t *out_len);
 
 /**
  * Everyone waiting to be let in, for a caller that draws them rather than
  * answering the moment they arrive.
  */
-bool bm_engine_pending_registrations(struct Engine *ptr_engine,
+bool bm_engine_pending_registrations(struct BmEngine *ptr_engine,
                                      uint8_t **out_ptr,
                                      uintptr_t *out_len);
 
@@ -465,27 +362,27 @@ bool bm_engine_pending_registrations(struct Engine *ptr_engine,
  * Applies a msgpack encoded EngineConfig: everything this engine is told about
  * itself, all at once.
  */
-bool bm_engine_configure(struct Engine *ptr_engine, const uint8_t *mp_ptr, uintptr_t mp_len);
+bool bm_engine_configure(struct BmEngine *ptr_engine, const uint8_t *mp_ptr, uintptr_t mp_len);
 
 /**
  * Takes a msgpack encoded list of handler names.
  */
-bool bm_engine_register_button_handlers(struct Engine *ptr_engine,
+bool bm_engine_register_button_handlers(struct BmEngine *ptr_engine,
                                         const uint8_t *mp_ptr,
                                         uintptr_t mp_len);
 
-bool bm_engine_clear_button_handlers(struct Engine *ptr_engine);
+bool bm_engine_clear_button_handlers(struct BmEngine *ptr_engine);
 
-bool bm_engine_handshake(uint8_t *out_ptr, uintptr_t out_len);
+bool bm_handshake(uint8_t *out_ptr, uintptr_t out_len);
 
-bool bm_controls_parse_xml(const uint8_t *xml_ptr,
-                           uintptr_t xml_len,
-                           uint8_t **out_ptr,
-                           uintptr_t *out_len);
+bool bm_parse_control_scheme_xml(const uint8_t *xml_ptr,
+                                 uintptr_t xml_len,
+                                 uint8_t **out_ptr,
+                                 uintptr_t *out_len);
 
-struct SchemeAssembler *bm_scheme_assembler_new(void);
+struct BmSchemeAssembler *bm_scheme_assembler_new(void);
 
-void bm_scheme_assembler_free(struct SchemeAssembler *ptr);
+void bm_scheme_assembler_free(struct BmSchemeAssembler *ptr);
 
 /**
  * Offers a completed chunk set. Returns 0 when the set is not a control scheme
@@ -493,7 +390,7 @@ void bm_scheme_assembler_free(struct SchemeAssembler *ptr);
  * (the merged scheme is written to out_scheme and out_initial is set), or -1 on
  * error.
  */
-int32_t bm_scheme_assembler_offer(struct SchemeAssembler *ptr,
+int32_t bm_scheme_assembler_offer(struct BmSchemeAssembler *ptr,
                                   const uint8_t *set_id_ptr,
                                   uintptr_t set_id_len,
                                   const uint8_t *blob_ptr,
@@ -506,11 +403,11 @@ int32_t bm_scheme_assembler_offer(struct SchemeAssembler *ptr,
  * Writes the current merged scheme to out and returns true, or returns false
  * when no scheme has been assembled yet.
  */
-bool bm_scheme_assembler_current(struct SchemeAssembler *ptr,
+bool bm_scheme_assembler_current(struct BmSchemeAssembler *ptr,
                                  uint8_t **out_ptr,
                                  uintptr_t *out_len);
 
-void bm_scheme_assembler_reset(struct SchemeAssembler *ptr);
+void bm_scheme_assembler_reset(struct BmSchemeAssembler *ptr);
 
 bool bm_log_configure(int32_t level, uintptr_t capacity);
 
@@ -546,62 +443,62 @@ uintptr_t bm_max_message_len(void);
  * Creates a framer that rejects messages longer than max_len. A limit above
  * the library ceiling is clamped to it.
  */
-struct Framer *bm_framer_new(uintptr_t max_len);
+struct BmFramer *bm_framer_new(uintptr_t max_len);
 
 /**
  * The limit this framer was created with.
  */
-uintptr_t bm_framer_max_len(struct Framer *ptr);
+uintptr_t bm_framer_max_len(struct BmFramer *ptr);
 
-void bm_framer_free(struct Framer *ptr);
+void bm_framer_free(struct BmFramer *ptr);
 
 /**
  * Feeds stream bytes and writes back every completed message, msgpack encoded
  * as an array of byte strings. Returns false when the stream is unusable.
  */
-bool bm_framer_feed(struct Framer *ptr,
+bool bm_framer_feed(struct BmFramer *ptr,
                     const uint8_t *data_ptr,
                     uintptr_t data_len,
                     uint8_t **out_ptr,
                     uintptr_t *out_len);
 
-void bm_framer_reset(struct Framer *ptr);
+void bm_framer_reset(struct BmFramer *ptr);
 
 /**
  * Writes a message with the length prefix a stream transport needs.
  */
 bool bm_frame(const uint8_t *data_ptr, uintptr_t data_len, uint8_t **out_ptr, uintptr_t *out_len);
 
-struct Handshaker *bm_handshaker_new(int32_t role);
+struct BmHandshaker *bm_handshaker_new(int32_t role);
 
-struct Handshaker *bm_handshaker_new_with_version(int32_t role,
-                                                  uint8_t current_major,
-                                                  uint8_t current_minor,
-                                                  uint16_t current_build,
-                                                  uint8_t minimum_major,
-                                                  uint8_t minimum_minor,
-                                                  uint16_t minimum_build);
+struct BmHandshaker *bm_handshaker_new_with_version(int32_t role,
+                                                    uint8_t current_major,
+                                                    uint8_t current_minor,
+                                                    uint16_t current_build,
+                                                    uint8_t minimum_major,
+                                                    uint8_t minimum_minor,
+                                                    uint16_t minimum_build);
 
-void bm_handshaker_free(struct Handshaker *ptr);
+void bm_handshaker_free(struct BmHandshaker *ptr);
 
 /**
  * Writes what to send now that the connection is up. An empty result means
  * there is nothing to send, which is the normal case for a responder.
  */
-bool bm_handshaker_on_connect(struct Handshaker *ptr, uint8_t **out_ptr, uintptr_t *out_len);
+bool bm_handshaker_on_connect(struct BmHandshaker *ptr, uint8_t **out_ptr, uintptr_t *out_len);
 
 /**
  * Classifies one message, writing back a msgpack encoded HandshakeOutcome.
  */
-bool bm_handshaker_on_message(struct Handshaker *ptr,
+bool bm_handshaker_on_message(struct BmHandshaker *ptr,
                               const uint8_t *data_ptr,
                               uintptr_t data_len,
                               uint8_t **out_ptr,
                               uintptr_t *out_len);
 
-bool bm_handshaker_is_complete(struct Handshaker *ptr);
+bool bm_handshaker_is_complete(struct BmHandshaker *ptr);
 
-void bm_handshaker_reset(struct Handshaker *ptr);
+void bm_handshaker_reset(struct BmHandshaker *ptr);
 
 /**
  * Whether these bytes open a cross domain policy request.
@@ -617,14 +514,14 @@ bool bm_policy_response(uint8_t **out_ptr, uintptr_t *out_len);
  * Creates a sniffer that watches the head of one connection for a policy
  * request, for transports that hand over bytes rather than let them be peeked.
  */
-struct Sniffer *bm_policy_sniffer_new(void);
+struct BmPolicySniffer *bm_policy_sniffer_new(void);
 
-void bm_policy_sniffer_free(struct Sniffer *ptr);
+void bm_policy_sniffer_free(struct BmPolicySniffer *ptr);
 
 /**
  * Offers the next bytes off the wire, writing back a msgpack encoded Sniff.
  */
-bool bm_policy_sniffer_feed(struct Sniffer *ptr,
+bool bm_policy_sniffer_feed(struct BmPolicySniffer *ptr,
                             const uint8_t *data_ptr,
                             uintptr_t data_len,
                             uint8_t **out_ptr,
@@ -633,15 +530,15 @@ bool bm_policy_sniffer_feed(struct Sniffer *ptr,
 /**
  * Whether the answer is still open. Once it is not, bytes can go straight on.
  */
-bool bm_policy_sniffer_is_watching(struct Sniffer *ptr);
+bool bm_policy_sniffer_is_watching(struct BmPolicySniffer *ptr);
 
 /**
  * Whether the connection that just dropped was one we hung up on after
  * answering. Watches again either way.
  */
-bool bm_policy_sniffer_hung_up(struct Sniffer *ptr);
+bool bm_policy_sniffer_hung_up(struct BmPolicySniffer *ptr);
 
-void bm_policy_sniffer_reset(struct Sniffer *ptr);
+void bm_policy_sniffer_reset(struct BmPolicySniffer *ptr);
 
 #ifdef __cplusplus
 }  // extern "C"

@@ -4,7 +4,7 @@
 use super::{Engine, ReceivedInvoke, RpcContext};
 use crate::codec::externals::bm_array::BMArray;
 use crate::codec::externals::bm_registry_info::BMRegistryInfo;
-use crate::codec::externals::bm_reliability::BMReliability;
+use crate::codec::externals::reliability::Reliability;
 use crate::codec::messages::bm_encoding::Value;
 use crate::codec::object::BMObject;
 use crate::engine::events::{ControlConfig, Event};
@@ -177,8 +177,9 @@ impl Engine {
             engine, inv, out, ..
         } = ctx;
         let infos = engine.collect_registry_infos(&inv.params);
+        engine.state.listed_hosts.clear();
         for info in &infos {
-            engine.state.upsert_registry_info(info.clone());
+            engine.state.list_host(info.clone());
         }
         out.events.push(Event::HostList { infos });
     }
@@ -231,7 +232,7 @@ impl Engine {
             engine, inv, out, ..
         } = ctx;
         for info in engine.collect_registry_infos(&inv.params) {
-            engine.state.upsert_registry_info(info.clone());
+            engine.state.list_host(info.clone());
             out.events.push(Event::HostConnected { info });
         }
     }
@@ -319,7 +320,7 @@ impl Engine {
             engine, inv, out, ..
         } = ctx;
         for info in engine.collect_registry_infos(&inv.params) {
-            engine.state.upsert_registry_info(info.clone());
+            engine.state.list_host(info.clone());
             out.events.push(Event::HostUpdated { info });
         }
     }
@@ -329,6 +330,7 @@ impl Engine {
             engine, inv, out, ..
         } = ctx;
         for info in engine.collect_registry_infos(&inv.params) {
+            engine.state.listed_hosts.remove(&info.device.device_id);
             out.events.push(Event::HostDisconnected { info });
         }
     }
@@ -369,7 +371,7 @@ impl Engine {
 
     pub(crate) fn rpc_menu_event(ctx: &mut RpcContext) {
         let event = ctx.param_str(0);
-        ctx.push_event(Event::MenuEvent {
+        ctx.push_event(Event::Menu {
             sender: ctx.sender(),
             event,
         });
@@ -610,7 +612,7 @@ impl Engine {
     pub(crate) fn rpc_set_reliability_for_touch(ctx: &mut RpcContext) {
         let read = |idx: usize| {
             let code = ctx.param_i32(idx)?;
-            BMReliability::from_code(code)
+            Reliability::from_code(code)
                 .inspect_err(|e| log::warn!("setReliabilityForTouch: ignoring it, {e}"))
                 .ok()
         };

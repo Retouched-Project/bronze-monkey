@@ -7,14 +7,14 @@
 //! reliability the game requested via setReliabilityForTouch, applied when the
 //! controller emits touch/sensor packets.
 
-use crate::codec::externals::bm_reliability::BMReliability;
+use crate::codec::externals::reliability::Reliability;
 use crate::engine::methods;
 use crate::engine::processing::{Engine, RpcHandler};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct InputReliability {
-    pub touch: Option<BMReliability>,
-    pub sensors: Option<BMReliability>,
+    pub touch: Option<Reliability>,
+    pub sensors: Option<Reliability>,
 }
 
 /// The screen a game is asked to lay a control scheme out for.

@@ -73,20 +73,20 @@ pub(crate) fn time_from_js<'de, D: serde::Deserializer<'de>>(
     ms.map(whole_ms).transpose().map_err(D::Error::custom)
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(js_name = initPanicHook)]
 pub fn init_panic_hook() {
     console_error_panic_hook::set_once();
 }
 
-#[wasm_bindgen]
-pub fn parse_control_scheme_xml(xml_data: &str) -> Result<Vec<u8>, CodedError> {
+#[wasm_bindgen(js_name = parseControlSchemeXml)]
+pub fn parse_control_scheme_xml(xml: &str) -> Result<Vec<u8>, CodedError> {
     let scheme = BMApplicationSchemeParser::new()
-        .parse(xml_data.as_bytes())
+        .parse(xml.as_bytes())
         .map_err(coded(ErrorCode::BadScheme))?;
     Ok(scheme.encode_to_vec())
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(js_name = SchemeAssembler)]
 pub struct SchemeAssemblerWasm {
     inner: SchemeAssembler,
 }
@@ -97,7 +97,7 @@ impl Default for SchemeAssemblerWasm {
     }
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(js_class = SchemeAssembler)]
 impl SchemeAssemblerWasm {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Self {
@@ -107,7 +107,11 @@ impl SchemeAssemblerWasm {
     }
 
     #[wasm_bindgen(unchecked_return_type = "SchemeOffer")]
-    pub fn offer(&mut self, set_id: &str, blob: &[u8]) -> Result<JsValue, CodedError> {
+    pub fn offer(
+        &mut self,
+        #[wasm_bindgen(js_name = setId)] set_id: &str,
+        blob: &[u8],
+    ) -> Result<JsValue, CodedError> {
         to_js(&self.inner.offer(set_id, blob))
     }
 
@@ -120,12 +124,12 @@ impl SchemeAssemblerWasm {
     }
 }
 
-#[wasm_bindgen(unchecked_return_type = "VersionInfo")]
+#[wasm_bindgen(js_name = versionInfo, unchecked_return_type = "VersionInfo")]
 pub fn version_info() -> Result<JsValue, CodedError> {
     to_js(&crate::version::version_info())
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(js_name = configureLogging)]
 pub fn configure_logging(
     #[wasm_bindgen(unchecked_param_type = "LogLevel")] level: i32,
     capacity: u32,
@@ -136,7 +140,7 @@ pub fn configure_logging(
     }))
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(js_name = setLogLevel)]
 pub fn set_log_level(
     #[wasm_bindgen(unchecked_param_type = "LogLevel")] level: i32,
 ) -> Result<(), CodedError> {
@@ -144,34 +148,36 @@ pub fn set_log_level(
     Ok(())
 }
 
-#[wasm_bindgen(unchecked_return_type = "LogDrain")]
+#[wasm_bindgen(js_name = takeLogs, unchecked_return_type = "LogDrain")]
 pub fn take_logs() -> Result<JsValue, CodedError> {
     to_js(&crate::logging::take_logs())
 }
 
 #[wasm_bindgen]
-pub fn make_handshake_bytes() -> Vec<u8> {
-    crate::codec::externals::handshake::Handshake::default_version()
-        .to_bytes()
-        .to_vec()
+pub fn handshake(
+    current: Option<Vec<u16>>,
+    minimum: Option<Vec<u16>>,
+) -> Result<Vec<u8>, CodedError> {
+    let (current, minimum) = (version_from(current)?, version_from(minimum)?);
+    Ok(crate::codec::externals::handshake::handshake_bytes(current, minimum).to_vec())
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(js_name = generateDeviceId)]
 pub fn generate_device_id() -> String {
     crate::identity::generate_device_id()
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(js_name = generateAppId)]
 pub fn generate_app_id() -> String {
     crate::identity::generate_app_id()
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(js_name = Engine)]
 pub struct BmEngineWasm {
     inner: crate::engine::processing::Engine,
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(js_class = Engine)]
 impl BmEngineWasm {
     #[wasm_bindgen(constructor)]
     pub fn new(
@@ -193,19 +199,19 @@ impl BmEngineWasm {
 
     /// Everyone waiting to be let in, for a caller that draws them rather than
     /// answering the moment they arrive.
-    #[wasm_bindgen(unchecked_return_type = "BMRegistryInfo[]")]
+    #[wasm_bindgen(js_name = pendingRegistrations, unchecked_return_type = "BMRegistryInfo[]")]
     pub fn pending_registrations(&self) -> Result<JsValue, CodedError> {
         to_js(&self.inner.pending_registrations())
     }
 
     #[wasm_bindgen(unchecked_return_type = "DeviceRecord[]")]
-    pub fn get_registry(&self) -> Result<JsValue, CodedError> {
+    pub fn registry(&self) -> Result<JsValue, CodedError> {
         to_js(&self.inner.registry().snapshot())
     }
 
     /// `arrival` is whatever the transport knows about where the bytes came
     /// from. A relayed transport has nothing to say and passes nothing.
-    #[wasm_bindgen(unchecked_return_type = "ProcessOutput")]
+    #[wasm_bindgen(js_name = processIncoming, unchecked_return_type = "ProcessOutput")]
     pub fn process_incoming(
         &mut self,
         data: &[u8],
@@ -221,8 +227,11 @@ impl BmEngineWasm {
 
     /// Tells the engine what time it is, in milliseconds on any monotonic
     /// clock the caller prefers.
-    #[wasm_bindgen(unchecked_return_type = "ProcessOutput")]
-    pub fn handle_time(&mut self, now_ms: f64) -> Result<JsValue, CodedError> {
+    #[wasm_bindgen(js_name = handleTime, unchecked_return_type = "ProcessOutput")]
+    pub fn handle_time(
+        &mut self,
+        #[wasm_bindgen(js_name = nowMs)] now_ms: f64,
+    ) -> Result<JsValue, CodedError> {
         to_js(&self.inner.handle_time(whole_ms(now_ms)?))
     }
 
@@ -234,17 +243,19 @@ impl BmEngineWasm {
     pub fn emit(
         &mut self,
         #[wasm_bindgen(unchecked_param_type = "Command")] command: JsValue,
-        now_ms: Option<f64>,
+        #[wasm_bindgen(js_name = nowMs)] now_ms: Option<f64>,
     ) -> Result<JsValue, CodedError> {
         let command: Command = from_js(command)?;
         let now_ms = now_ms.map(whole_ms).transpose()?;
         to_js(&self.inner.emit(command, now_ms)?)
     }
 
+    #[wasm_bindgen(js_name = registerButtonHandlers)]
     pub fn register_button_handlers(&mut self, handlers: Vec<String>) {
         self.inner.register_button_handlers(handlers);
     }
 
+    #[wasm_bindgen(js_name = clearButtonHandlers)]
     pub fn clear_button_handlers(&mut self) {
         self.inner.clear_button_handlers();
     }
@@ -253,13 +264,13 @@ impl BmEngineWasm {
 /// Reads a frame into its described form. Engine free: it allocates no sequence
 /// numbers and needs no registered device, so it can run alongside a live
 /// session without disturbing it.
-#[wasm_bindgen(unchecked_return_type = "WireView")]
+#[wasm_bindgen(js_name = inspectWire, unchecked_return_type = "WireView")]
 pub fn inspect_wire(data: &[u8]) -> Result<JsValue, CodedError> {
     to_js(&crate::inspect::inspect(data).map_err(coded(ErrorCode::BadMessage))?)
 }
 
 /// Serializes a described frame into wire bytes.
-#[wasm_bindgen]
+#[wasm_bindgen(js_name = buildWire)]
 pub fn build_wire(
     #[wasm_bindgen(unchecked_param_type = "WireView")] view: JsValue,
 ) -> Result<Vec<u8>, CodedError> {
@@ -267,17 +278,17 @@ pub fn build_wire(
 }
 
 /// Reassembles messages from a stream that arrives in arbitrary pieces.
-#[wasm_bindgen]
+#[wasm_bindgen(js_name = Framer)]
 pub struct FramerWasm {
     inner: crate::link::framing::Framer,
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(js_class = Framer)]
 impl FramerWasm {
     /// Rejects messages longer than maxLen, or the library ceiling when it is
     /// left out. A limit above that ceiling is clamped to it.
     #[wasm_bindgen(constructor)]
-    pub fn new(max_len: Option<u32>) -> Self {
+    pub fn new(#[wasm_bindgen(js_name = maxLen)] max_len: Option<u32>) -> Self {
         let max_len = max_len.map_or(crate::link::framing::MAX_MESSAGE_LEN, |n| n as usize);
         Self {
             inner: crate::link::framing::Framer::with_max_len(max_len),
@@ -325,7 +336,7 @@ impl Default for FramerWasm {
 }
 
 /// The longest message the library will accept.
-#[wasm_bindgen]
+#[wasm_bindgen(js_name = maxMessageLen)]
 pub fn max_message_len() -> usize {
     crate::link::framing::MAX_MESSAGE_LEN
 }
@@ -356,12 +367,12 @@ fn version_from(
 }
 
 /// Tracks the version exchange for one connection.
-#[wasm_bindgen]
+#[wasm_bindgen(js_name = Handshaker)]
 pub struct HandshakerWasm {
     inner: crate::link::negotiation::Handshaker,
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(js_class = Handshaker)]
 impl HandshakerWasm {
     /// role is 0 to speak first, 1 to wait and answer.
     /// The versions default to the library's own; pass a pair to stand in as a
@@ -418,17 +429,17 @@ pub fn policy_response() -> Vec<u8> {
 
 /// Watches the head of one connection for a policy request, for transports
 /// that hand over bytes rather than let them be peeked.
-#[wasm_bindgen]
+#[wasm_bindgen(js_name = PolicySniffer)]
 pub struct PolicySnifferWasm {
-    inner: crate::link::crossdomain::Sniffer,
+    inner: crate::link::crossdomain::PolicySniffer,
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(js_class = PolicySniffer)]
 impl PolicySnifferWasm {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Self {
         Self {
-            inner: crate::link::crossdomain::Sniffer::new(),
+            inner: crate::link::crossdomain::PolicySniffer::new(),
         }
     }
 

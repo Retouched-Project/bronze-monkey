@@ -25,6 +25,19 @@ impl std::fmt::Display for UnknownCode {
 
 impl std::error::Error for UnknownCode {}
 
+/// How Python writes the name of a choice.
+#[cfg(any(test, feature = "pyo3"))]
+pub(crate) fn upper_snake(name: &str) -> String {
+    let mut out = String::new();
+    for (i, letter) in name.char_indices() {
+        if letter.is_uppercase() && name[..i].ends_with(char::is_lowercase) {
+            out.push('_');
+        }
+        out.push(letter.to_ascii_uppercase());
+    }
+    out
+}
+
 macro_rules! crosses_as_its_code {
     (
         $(#[$meta:meta])*
@@ -127,7 +140,7 @@ pub(crate) use crosses_as_its_code;
 
 #[cfg(test)]
 mod tests {
-    use crate::codec::externals::bm_reliability::BMReliability;
+    use crate::codec::externals::reliability::Reliability;
     use crate::engine::events::{Sensor, TouchPhase};
     use crate::error::ErrorCode;
     use crate::link::negotiation::{LinkRole, VersionCheck};
@@ -198,7 +211,7 @@ mod tests {
             TouchState,
             ControlMode,
             ChannelType,
-            BMReliability,
+            Reliability,
             LinkRole,
             LogLevel,
             Sensor,

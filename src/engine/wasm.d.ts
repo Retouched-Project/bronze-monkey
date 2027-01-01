@@ -296,7 +296,7 @@ export interface RawCommand {
     type: 'Raw';
     target: string;
     channel: ChannelType;
-    reliability: BMReliability;
+    reliability: Reliability;
     payload: Uint8Array;
 }
 
@@ -305,7 +305,7 @@ export interface SendObjectCommand {
     target: string;
     object: BMObject;
     channel?: ChannelType | null | undefined;
-    reliability?: BMReliability | null | undefined;
+    reliability?: Reliability | null | undefined;
 }
 
 export interface InvokeCommand {
@@ -478,8 +478,8 @@ export interface ConfigureSensorCommand {
 export interface SetReliabilityCommand {
     type: 'SetReliability';
     target: string;
-    touch: BMReliability;
-    sensors: BMReliability;
+    touch: Reliability;
+    sensors: Reliability;
 }
 
 export interface SetControlModeCommand {
@@ -517,8 +517,8 @@ export interface SendControlSchemeCommand {
     xml: Uint8Array;
 }
 
-export interface UpdateSchemeCommand {
-    type: 'UpdateScheme';
+export interface SendControlSchemeUpdateCommand {
+    type: 'SendControlSchemeUpdate';
     target: string;
     xml: Uint8Array;
 }
@@ -698,8 +698,8 @@ export interface AddMenuOptionCommand {
     icon: number;
 }
 
-export interface SendSchemeUpdateCommand {
-    type: 'SendSchemeUpdate';
+export interface SendSchemeChangesCommand {
+    type: 'SendSchemeChanges';
     target: string;
     index?: number | null | undefined;
 }
@@ -785,7 +785,7 @@ export type Command =
     | PingCommand
     | RequestControlSchemeCommand
     | SendControlSchemeCommand
-    | UpdateSchemeCommand
+    | SendControlSchemeUpdateCommand
     | LoadSchemeCommand
     | AssignSchemeCommand
     | BeginSchemeCommand
@@ -809,7 +809,7 @@ export type Command =
     | ReplaceArtworkCommand
     | RemoveObjectCommand
     | AddMenuOptionCommand
-    | SendSchemeUpdateCommand
+    | SendSchemeChangesCommand
     | PeerReachableCommand
     | ControlSchemeParsedCommand
     | StoreCookieCommand
@@ -997,8 +997,8 @@ export interface ButtonEvent {
     pressed: boolean;
 }
 
-export interface MenuEventEvent {
-    type: 'MenuEvent';
+export interface MenuEvent {
+    type: 'Menu';
     sender: string;
     event: string;
 }
@@ -1131,7 +1131,7 @@ export type Event =
     | OrientationEvent
     | DPadEvent
     | ButtonEvent
-    | MenuEventEvent
+    | MenuEvent
     | KeyStringEvent
     | NavigationEvent
     | CapabilitiesEvent
@@ -1165,7 +1165,7 @@ export type Via =
 export interface Outgoing {
     targetDeviceId: string;
     channel: ChannelType;
-    reliability: BMReliability;
+    reliability: Reliability;
     via: Via;
     payload: Uint8Array;
 }

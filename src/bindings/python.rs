@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 ddavef/KinteLiX bronze-monkey
 
+use crate::types::coded::upper_snake;
+
 use super::{Field, Kind, Shape, Type, UPDATE, Variant};
 use std::fmt::Write;
 
@@ -16,7 +18,7 @@ pub(super) fn write(stub: &str, types: &[Type]) -> String {
                 let _ = write!(out, "\nclass {}(IntEnum):\n", ty.name);
                 docstring(&mut out, &ty.doc);
                 for (name, code) in members {
-                    let _ = writeln!(out, "    {name} = {code}");
+                    let _ = writeln!(out, "    {} = {code}", upper_snake(name));
                 }
                 if ty.name == "ErrorCode" {
                     out.push('\n');

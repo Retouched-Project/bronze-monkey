@@ -9,7 +9,7 @@
 //!
 //! A caller that can look at the socket without consuming needs only
 //! [`is_policy_request`] and [`RESPONSE`]. One that is handed bytes a chunk at a
-//! time wants [`Sniffer`], which holds the opening bytes back until it knows.
+//! time wants [`PolicySniffer`], which holds the opening bytes back until it knows.
 
 use crate::types::bytes::Bytes;
 use serde::{Deserialize, Serialize};
@@ -69,12 +69,12 @@ enum Watch {
 /// begins with `<`, so a sniffer that kept looking would eventually mistake an
 /// ordinary message for a request and hang up on a live session.
 #[derive(Debug, Default)]
-pub struct Sniffer {
+pub struct PolicySniffer {
     buffer: Vec<u8>,
     watch: Watch,
 }
 
-impl Sniffer {
+impl PolicySniffer {
     pub fn new() -> Self {
         Self::default()
     }
@@ -192,14 +192,14 @@ mod tests {
 
     #[test]
     fn a_sniffer_answers_a_whole_request() {
-        let mut sniffer = Sniffer::new();
+        let mut sniffer = PolicySniffer::new();
         assert_eq!(sniffer.feed(REQUEST), Sniff::Answer);
         assert!(!sniffer.is_watching());
     }
 
     #[test]
     fn a_sniffer_answers_a_request_that_arrives_in_pieces() {
-        let mut sniffer = Sniffer::new();
+        let mut sniffer = PolicySniffer::new();
         assert_eq!(sniffer.feed(b"<pol"), Sniff::Wait);
         assert_eq!(sniffer.feed(b"icy-fi"), Sniff::Wait);
         assert!(sniffer.is_watching());
@@ -212,7 +212,7 @@ mod tests {
         // opens with the same '<' a request does. Answering this one would
         // hang up on a healthy connection.
         let framed = frame(&[7u8; 60]);
-        let mut sniffer = Sniffer::new();
+        let mut sniffer = PolicySniffer::new();
         assert_eq!(
             sniffer.feed(&framed),
             Sniff::Passthrough {
@@ -226,7 +226,7 @@ mod tests {
     #[test]
     fn held_back_bytes_come_back_in_order() {
         let framed = frame(&[7u8; 60]);
-        let mut sniffer = Sniffer::new();
+        let mut sniffer = PolicySniffer::new();
         assert_eq!(sniffer.feed(&framed[..1]), Sniff::Wait);
         assert_eq!(
             sniffer.feed(&framed[1..]),
@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn an_empty_chunk_decides_nothing() {
-        let mut sniffer = Sniffer::new();
+        let mut sniffer = PolicySniffer::new();
         assert_eq!(sniffer.feed(&[]), Sniff::Wait);
         assert!(sniffer.is_watching());
         assert_eq!(sniffer.feed(REQUEST), Sniff::Answer);
@@ -246,7 +246,7 @@ mod tests {
 
     #[test]
     fn ordinary_traffic_is_never_reconsidered() {
-        let mut sniffer = Sniffer::new();
+        let mut sniffer = PolicySniffer::new();
         assert!(matches!(
             sniffer.feed(&frame(b"hello")),
             Sniff::Passthrough { .. }
@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn a_request_is_answered_only_once() {
-        let mut sniffer = Sniffer::new();
+        let mut sniffer = PolicySniffer::new();
         assert_eq!(sniffer.feed(REQUEST), Sniff::Answer);
         assert_eq!(sniffer.feed(REQUEST), Sniff::Wait);
         assert_eq!(sniffer.feed(b"leftovers"), Sniff::Wait);
@@ -270,7 +270,7 @@ mod tests {
 
     #[test]
     fn a_reset_sniffer_watches_again() {
-        let mut sniffer = Sniffer::new();
+        let mut sniffer = PolicySniffer::new();
         assert_eq!(sniffer.feed(REQUEST), Sniff::Answer);
         sniffer.reset();
         assert!(sniffer.is_watching());
@@ -279,7 +279,7 @@ mod tests {
 
     #[test]
     fn a_hang_up_is_claimed_once() {
-        let mut sniffer = Sniffer::new();
+        let mut sniffer = PolicySniffer::new();
         assert_eq!(sniffer.feed(REQUEST), Sniff::Answer);
         assert!(sniffer.hung_up());
         // The next drop belongs to whoever was actually on the connection.
@@ -288,7 +288,7 @@ mod tests {
 
     #[test]
     fn claiming_a_hang_up_watches_again() {
-        let mut sniffer = Sniffer::new();
+        let mut sniffer = PolicySniffer::new();
         assert_eq!(sniffer.feed(REQUEST), Sniff::Answer);
         assert!(sniffer.hung_up());
         assert!(sniffer.is_watching());
@@ -297,7 +297,7 @@ mod tests {
 
     #[test]
     fn an_ordinary_connection_was_not_hung_up_on() {
-        let mut sniffer = Sniffer::new();
+        let mut sniffer = PolicySniffer::new();
         let framed = frame(&[7u8; 60]);
         assert!(matches!(sniffer.feed(&framed), Sniff::Passthrough { .. }));
         assert!(!sniffer.hung_up());
@@ -307,7 +307,7 @@ mod tests {
 
     #[test]
     fn a_reset_sniffer_forgets_a_half_read_request() {
-        let mut sniffer = Sniffer::new();
+        let mut sniffer = PolicySniffer::new();
         assert_eq!(sniffer.feed(b"<policy"), Sniff::Wait);
         sniffer.reset();
         let framed = frame(&[7u8; 60]);

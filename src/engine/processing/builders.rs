@@ -6,7 +6,7 @@ use crate::codec::Result;
 use crate::codec::bm_stream::BMStream;
 use crate::codec::externals::bm_packet::BMPacket;
 use crate::codec::externals::bm_registry_info::BMRegistryInfo;
-use crate::codec::externals::bm_reliability::BMReliability;
+use crate::codec::externals::reliability::Reliability;
 use crate::codec::messages::acceleration::Acceleration;
 use crate::codec::messages::ack_packet::AckPacket;
 use crate::codec::messages::bm_byte_chunk::BMByteChunk;
@@ -49,7 +49,7 @@ impl Engine {
             out.extend(self.make_object_packet(
                 target,
                 ChannelType::Bytes,
-                BMReliability::ReliableUnordered,
+                Reliability::ReliableUnordered,
                 PacketType::Data,
                 BMObject::BMByteChunk(piece),
             ));
@@ -86,7 +86,7 @@ impl Engine {
         &mut self,
         target: &str,
         channel: ChannelType,
-        reliability: impl Into<Option<BMReliability>>,
+        reliability: impl Into<Option<Reliability>>,
         pkt_type: PacketType,
         obj: BMObject,
     ) -> Vec<Outgoing> {
@@ -110,7 +110,7 @@ impl Engine {
             Ok(msg) => self.make_packet(
                 target,
                 ChannelType::Message,
-                Some(BMReliability::ReliableUnordered),
+                Some(Reliability::ReliableUnordered),
                 PacketType::Data,
                 Some(msg),
             ),
@@ -143,8 +143,8 @@ impl Engine {
     pub fn make_dpad_update(&mut self, target: &str, x: i16, y: i16) -> Vec<Outgoing> {
         self.make_object_packet(
             target,
-            ChannelType::DPad,
-            BMReliability::ReliableUnordered,
+            ChannelType::Dpad,
+            Reliability::ReliableUnordered,
             PacketType::Data,
             BMObject::DPadUpdate(DPadUpdate::new(x, y)),
         )
@@ -154,7 +154,7 @@ impl Engine {
         &mut self,
         target: &str,
         touches: Vec<Touch>,
-        reliability: BMReliability,
+        reliability: Reliability,
     ) -> Vec<Outgoing> {
         self.make_object_packet(
             target,
@@ -171,7 +171,7 @@ impl Engine {
         x: f64,
         y: f64,
         z: f64,
-        reliability: BMReliability,
+        reliability: Reliability,
     ) -> Vec<Outgoing> {
         self.make_object_packet(
             target,
@@ -259,7 +259,7 @@ impl Engine {
         x: f32,
         y: f32,
         z: f32,
-        reliability: BMReliability,
+        reliability: Reliability,
     ) -> Vec<Outgoing> {
         self.make_object_packet(
             target,
@@ -277,7 +277,7 @@ impl Engine {
         y: f32,
         z: f32,
         w: f32,
-        reliability: BMReliability,
+        reliability: Reliability,
     ) -> Vec<Outgoing> {
         self.make_object_packet(
             target,
@@ -421,8 +421,8 @@ impl Engine {
     pub fn make_set_reliability_for_touch(
         &mut self,
         target: &str,
-        touch_reliability: BMReliability,
-        control_reliability: BMReliability,
+        touch_reliability: Reliability,
+        control_reliability: Reliability,
     ) -> Vec<Outgoing> {
         self.make_message_invoke(
             target,
@@ -586,7 +586,7 @@ impl Engine {
         self.make_object_packet(
             target,
             ChannelType::Broadcast,
-            BMReliability::Unreliable,
+            Reliability::Unreliable,
             PacketType::Ping,
             BMObject::Ping(ping),
         )
@@ -602,7 +602,7 @@ impl Engine {
         self.make_object_packet(
             target,
             ChannelType::Message,
-            BMReliability::ReliableUnordered,
+            Reliability::ReliableUnordered,
             PacketType::Ack,
             BMObject::AckPacket(ack),
         )
@@ -632,7 +632,7 @@ impl Engine {
         }
         self.state.acked_peers.insert(target.to_string());
         if !self.datagrams {
-            let reliable = BMReliability::ReliableUnordered;
+            let reliable = Reliability::ReliableUnordered;
             out.extend(self.make_set_reliability_for_touch(target, reliable, reliable));
         }
         out
@@ -642,7 +642,7 @@ impl Engine {
         &mut self,
         target: &str,
         channel: ChannelType,
-        reliability: Option<BMReliability>,
+        reliability: Option<Reliability>,
         packet_type: PacketType,
         message: Option<Vec<u8>>,
     ) -> Vec<Outgoing> {
@@ -698,7 +698,7 @@ impl Engine {
             return Vec::new();
         };
         let reliability = if datagram {
-            BMReliability::Unreliable
+            Reliability::Unreliable
         } else {
             Self::default_reliability_for_channel(channel)
         };
@@ -727,10 +727,10 @@ impl Engine {
         &mut self,
         target: String,
         channel: ChannelType,
-        reliability: BMReliability,
+        reliability: Reliability,
         message: Vec<u8>,
     ) -> Outgoing {
-        let unreliable = reliability == BMReliability::Unreliable;
+        let unreliable = reliability == Reliability::Unreliable;
         let datagram = unreliable
             .then(|| self.datagram_endpoint_of(&target))
             .flatten();
@@ -811,20 +811,20 @@ impl Engine {
         serialize_message(&pkt).map_err(|e| e.to_string())
     }
 
-    pub(super) fn default_reliability_for_channel(channel: ChannelType) -> BMReliability {
+    pub(super) fn default_reliability_for_channel(channel: ChannelType) -> Reliability {
         match channel {
             ChannelType::Acceleration
             | ChannelType::Touch
             | ChannelType::Gyro
-            | ChannelType::Orientation => BMReliability::Unreliable,
-            _ => BMReliability::ReliableUnordered,
+            | ChannelType::Orientation => Reliability::Unreliable,
+            _ => Reliability::ReliableUnordered,
         }
     }
 }
 
 #[cfg(test)]
 mod session_tests {
-    use crate::codec::externals::bm_reliability::BMReliability;
+    use crate::codec::externals::reliability::Reliability;
     use crate::codec::messages::bm_encoding::Value;
     use crate::config::EngineConfig;
     use crate::devices::device_core::DeviceCore;
@@ -944,8 +944,8 @@ mod session_tests {
             // setReliabilityForTouch(int, int)
             eng.make_set_reliability_for_touch(
                 "phone",
-                BMReliability::ReliableUnordered,
-                BMReliability::ReliableUnordered,
+                Reliability::ReliableUnordered,
+                Reliability::ReliableUnordered,
             ),
             // setCapabilities, read as a uint by a game
             eng.make_set_capabilities("phone", 3),

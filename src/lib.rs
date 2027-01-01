@@ -32,7 +32,7 @@ const _: () = {
     usable_from_any_thread::<controls::assembler::SchemeAssembler>();
     usable_from_any_thread::<link::Framer>();
     usable_from_any_thread::<link::Handshaker>();
-    usable_from_any_thread::<link::crossdomain::Sniffer>();
+    usable_from_any_thread::<link::crossdomain::PolicySniffer>();
 };
 
 pub fn log_library_loaded() {

@@ -11,7 +11,7 @@ use crate::controls::parser::BMApplicationSchemeParser;
 use crate::engine::events::{Arrival, Command};
 use crate::engine::processing::Engine;
 use crate::error::{ErrorCode, coded};
-use crate::link::crossdomain::Sniffer;
+use crate::link::crossdomain::PolicySniffer;
 use crate::link::framing::Framer;
 use crate::link::negotiation::{Handshaker, LinkRole};
 use crate::logging::{LogConfig, LogLevel};
@@ -198,12 +198,12 @@ pub unsafe extern "C" fn bm_engine_clear_button_handlers(ptr_engine: *mut Engine
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bm_engine_handshake(out_ptr: *mut u8, out_len: usize) -> bool {
+pub unsafe extern "C" fn bm_handshake(out_ptr: *mut u8, out_len: usize) -> bool {
     succeeds(|| fill(&Handshake::default_version().to_bytes(), out_ptr, out_len))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bm_controls_parse_xml(
+pub unsafe extern "C" fn bm_parse_control_scheme_xml(
     xml_ptr: *const u8,
     xml_len: usize,
     out_ptr: *mut *mut u8,
@@ -511,19 +511,19 @@ pub unsafe extern "C" fn bm_policy_response(out_ptr: *mut *mut u8, out_len: *mut
 /// Creates a sniffer that watches the head of one connection for a policy
 /// request, for transports that hand over bytes rather than let them be peeked.
 #[unsafe(no_mangle)]
-pub extern "C" fn bm_policy_sniffer_new() -> *mut Sniffer {
-    call(|| Ok(into_handle(Sniffer::new())))
+pub extern "C" fn bm_policy_sniffer_new() -> *mut PolicySniffer {
+    call(|| Ok(into_handle(PolicySniffer::new())))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bm_policy_sniffer_free(ptr: *mut Sniffer) {
+pub unsafe extern "C" fn bm_policy_sniffer_free(ptr: *mut PolicySniffer) {
     free(ptr);
 }
 
 /// Offers the next bytes off the wire, writing back a msgpack encoded Sniff.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bm_policy_sniffer_feed(
-    ptr: *mut Sniffer,
+    ptr: *mut PolicySniffer,
     data_ptr: *const u8,
     data_len: usize,
     out_ptr: *mut *mut u8,
@@ -538,19 +538,19 @@ pub unsafe extern "C" fn bm_policy_sniffer_feed(
 
 /// Whether the answer is still open. Once it is not, bytes can go straight on.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bm_policy_sniffer_is_watching(ptr: *mut Sniffer) -> bool {
+pub unsafe extern "C" fn bm_policy_sniffer_is_watching(ptr: *mut PolicySniffer) -> bool {
     call(|| with(ptr, |sniffer| Ok(sniffer.is_watching())))
 }
 
 /// Whether the connection that just dropped was one we hung up on after
 /// answering. Watches again either way.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bm_policy_sniffer_hung_up(ptr: *mut Sniffer) -> bool {
+pub unsafe extern "C" fn bm_policy_sniffer_hung_up(ptr: *mut PolicySniffer) -> bool {
     call(|| with(ptr, |sniffer| Ok(sniffer.hung_up())))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bm_policy_sniffer_reset(ptr: *mut Sniffer) {
+pub unsafe extern "C" fn bm_policy_sniffer_reset(ptr: *mut PolicySniffer) {
     call(|| {
         with(ptr, |sniffer| {
             sniffer.reset();

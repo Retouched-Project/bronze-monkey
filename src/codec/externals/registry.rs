@@ -48,7 +48,7 @@ pub fn class_id_for_device_type(dt: DeviceType) -> u32 {
         DeviceType::Flash => BM_CLASS_ID_FLASH_DEVICE,
         DeviceType::Palm | DeviceType::Any => BM_CLASS_ID_PALM_DEVICE,
         DeviceType::Unity => BM_CLASS_ID_UNITY_DEVICE,
-        DeviceType::IPhone => BM_CLASS_ID_IPHONE_DEVICE,
+        DeviceType::Iphone => BM_CLASS_ID_IPHONE_DEVICE,
         DeviceType::Android => BM_CLASS_ID_ANDROID_DEVICE,
         DeviceType::Native => BM_CLASS_ID_NATIVE_DEVICE,
         DeviceType::Server => BM_CLASS_ID_SERVER_DEVICE,
@@ -87,17 +87,17 @@ fn find(id: u32) -> Option<&'static (u32, &'static str)> {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn bm_registry_count() -> usize {
+pub extern "C" fn bm_class_count() -> usize {
     ENTRIES.len()
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn bm_registry_has(id: u32) -> bool {
+pub extern "C" fn bm_class_has(id: u32) -> bool {
     call(|| Ok(find(id).is_some()))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bm_registry_ids(out: *mut u32, out_len: usize) -> usize {
+pub unsafe extern "C" fn bm_class_ids(out: *mut u32, out_len: usize) -> usize {
     call(|| {
         if out.is_null() {
             return Err(null_output());
@@ -113,12 +113,12 @@ pub unsafe extern "C" fn bm_registry_ids(out: *mut u32, out_len: usize) -> usize
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn bm_registry_name_len(id: u32) -> usize {
+pub extern "C" fn bm_class_name_len(id: u32) -> usize {
     call(|| Ok(find(id).map_or(0, |(_, name)| name.len())))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bm_registry_name(id: u32, out: *mut c_char, out_len: usize) -> usize {
+pub unsafe extern "C" fn bm_class_name(id: u32, out: *mut c_char, out_len: usize) -> usize {
     call(|| {
         if out.is_null() {
             return Err(null_output());

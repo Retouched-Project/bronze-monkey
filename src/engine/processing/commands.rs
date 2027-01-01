@@ -2,7 +2,7 @@
 // Copyright (C) 2026 ddavef/KinteLiX bronze-monkey
 
 use super::Engine;
-use crate::codec::externals::bm_reliability::BMReliability;
+use crate::codec::externals::reliability::Reliability;
 use crate::codec::messages::bm_encoding::Value;
 use crate::codec::messages::bm_invoke::BMInvoke;
 use crate::codec::object::BMObject;
@@ -124,13 +124,15 @@ impl Engine {
                 vec![Value::Bool(visible), Value::Bool(notify_everyone)],
             ),
             Command::ConnectToHost { target, host_id } => {
-                let Some(host) = self.registry_info_of(&host_id) else {
+                let Some(host) = self.state.listed_hosts.get(&host_id).cloned() else {
                     return Err(EmitError::UnknownDevice { device_id: host_id });
                 };
                 let Some(self_info) = self.state.local_info.clone() else {
                     return Err(EmitError::NotRegistered);
                 };
                 self.reset_game_session();
+                // Leaving a game forgets it, and it is about to call.
+                self.state.upsert_registry_info(host.clone());
                 self.make_device_connect_requested(&target, host, self_info)
             }
             Command::ReportConnectionFailed {
@@ -235,7 +237,7 @@ impl Engine {
                 touch,
                 sensors,
             } => {
-                let unreliable = BMReliability::Unreliable;
+                let unreliable = Reliability::Unreliable;
                 if !self.datagrams && (touch == unreliable || sensors == unreliable) {
                     log::warn!(
                         "asking '{target}' for unreliable input leaves it nowhere to send: \
@@ -263,7 +265,7 @@ impl Engine {
             Command::SendControlScheme { target, xml } => {
                 self.send_scheme_document(&target, crate::controls::CONTROL_SCHEME_SET_ID, &xml)
             }
-            Command::UpdateScheme { target, xml } => {
+            Command::SendControlSchemeUpdate { target, xml } => {
                 self.send_scheme_document(&target, crate::controls::UPDATE_SCHEME_SET_ID, &xml)
             }
             Command::LoadScheme {
@@ -454,7 +456,7 @@ impl Engine {
                 })?;
                 Vec::new()
             }
-            Command::SendSchemeUpdate { target, index } => {
+            Command::SendSchemeChanges { target, index } => {
                 // Without an index this goes to whichever scheme the device is
                 // already holding, since sending it an update to a different
                 // one would merge a layout into a document it never received.
@@ -530,8 +532,8 @@ impl Engine {
             | Command::SendAccel { target, .. }
             | Command::SendButton { target, .. }
             | Command::SendControlScheme { target, .. }
-            | Command::SendSchemeUpdate { target, .. }
-            | Command::UpdateScheme { target, .. }
+            | Command::SendSchemeChanges { target, .. }
+            | Command::SendControlSchemeUpdate { target, .. }
             | Command::SendCookie { target, .. }
             | Command::SendDPad { target, .. }
             | Command::SendGyro { target, .. }
@@ -674,7 +676,7 @@ impl Engine {
             BMObject::Acceleration(_) => ChannelType::Acceleration,
             BMObject::BMGyro(_) => ChannelType::Gyro,
             BMObject::Orientation(_) => ChannelType::Orientation,
-            BMObject::DPadUpdate(_) => ChannelType::DPad,
+            BMObject::DPadUpdate(_) => ChannelType::Dpad,
             BMObject::BMByteChunk(_) => ChannelType::Bytes,
             BMObject::StringLiteral(_) => ChannelType::String,
             _ => ChannelType::Message,
@@ -686,7 +688,7 @@ impl Engine {
 mod tests {
     use super::*;
     use crate::codec::externals::bm_packet::BMPacket;
-    use crate::codec::externals::bm_reliability::BMReliability;
+    use crate::codec::externals::reliability::Reliability;
     use crate::devices::device_core::DeviceCore;
     use crate::engine::device_registry::DeviceRecord;
     use crate::engine::events::Via;
@@ -762,7 +764,7 @@ mod tests {
                 ..
             } => {
                 assert_eq!(channel, ChannelType::Touch);
-                assert_eq!(reliability, BMReliability::Unreliable);
+                assert_eq!(reliability, Reliability::Unreliable);
             }
             other => panic!("came back as something else: {other:?}"),
         }
@@ -915,7 +917,7 @@ mod tests {
             )
             .unwrap()
             .outgoings;
-        assert_eq!(sensors[0].reliability, BMReliability::Unreliable);
+        assert_eq!(sensors[0].reliability, Reliability::Unreliable);
         assert_eq!(sensors[0].via, Via::Stream, "no datagram path was declared");
 
         let mut eng = engine_with_datagrams("game1");
@@ -997,7 +999,7 @@ mod tests {
     fn an_introduction_is_built_from_what_the_engine_already_knows() {
         let mut eng = engine_with_peer("game1");
         let listed = registry_info("game1", DeviceType::Unity);
-        eng.state.upsert_registry_info(listed);
+        eng.state.list_host(listed);
         eng.push_registry_update(DeviceRecord::new(
             DeviceCore::new(
                 "server".to_string(),
@@ -1071,6 +1073,68 @@ mod tests {
                 device_id: "never-heard-of-it".to_string()
             }
         );
+    }
+
+    /// A controller that is registered, with a registry that lists "game1".
+    fn controller_with_a_listed_game() -> Engine {
+        let mut eng = engine_with_peer("other");
+        eng.push_registry_update(DeviceRecord::new(
+            DeviceCore::new("server".into(), "Registry".into(), DeviceType::Server),
+            None,
+        ));
+        eng.state.local_info = Some(registry_info("local", DeviceType::Android));
+        registry_says(&mut eng, methods::ON_HOST_CONNECTED);
+        eng
+    }
+
+    fn registry_says(eng: &mut Engine, method: &str) {
+        let mut registry = Engine::new(DeviceCore::new(
+            "server".into(),
+            "Registry".into(),
+            DeviceType::Server,
+        ))
+        .unwrap();
+        registry.push_registry_update(DeviceRecord::new(eng.state.local_device.clone(), None));
+        let game = registry_info("game1", DeviceType::Unity);
+        let said = registry.make_message_invoke(
+            "local",
+            method,
+            None,
+            vec![Value::Object(BMObject::BMRegistryInfo(game))],
+        );
+        eng.process_incoming(said[0].message(), &Default::default());
+    }
+
+    fn join(eng: &mut Engine) -> Result<ProcessOutput, EmitError> {
+        let (target, host_id) = ("server".to_string(), "game1".to_string());
+        eng.emit(Command::ConnectToHost { target, host_id }, None)
+    }
+
+    /// The registry still lists a game after this controller has left it.
+    #[test]
+    fn a_game_can_be_joined_again_after_leaving_it() {
+        let mut eng = controller_with_a_listed_game();
+        for _ in 0..3 {
+            assert_eq!(join(&mut eng).unwrap().outgoings.len(), 1);
+            assert!(eng.registry_info_of("game1").is_some(), "it may call now");
+            eng.peer_gone("game1");
+            assert!(eng.registry_info_of("game1").is_none(), "nobody is there");
+        }
+    }
+
+    #[test]
+    fn a_game_the_registry_no_longer_lists_cannot_be_joined() {
+        let mut eng = controller_with_a_listed_game();
+        registry_says(&mut eng, methods::ON_HOST_DISCONNECTED);
+        let game = EmitError::UnknownDevice {
+            device_id: "game1".to_string(),
+        };
+        assert_eq!(join(&mut eng).unwrap_err(), game);
+
+        registry_says(&mut eng, methods::DEFAULT_RETURN_LIST);
+        assert!(join(&mut eng).is_ok());
+        eng.peer_gone("server");
+        assert!(eng.state.listed_hosts.is_empty(), "nor without a registry");
     }
 
     /// A departure takes the peer with it, so a send that arrives after one is
@@ -1187,7 +1251,7 @@ mod tests {
             Command::Raw {
                 target: String::new(),
                 channel: ChannelType::Message,
-                reliability: BMReliability::ReliableOrdered,
+                reliability: Reliability::ReliableOrdered,
                 payload: vec![1, 2, 3],
             },
             None,

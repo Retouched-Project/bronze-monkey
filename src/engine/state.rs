@@ -10,6 +10,9 @@ use std::collections::{HashMap, HashSet};
 #[derive(Debug, Clone)]
 pub struct EngineState {
     pub(crate) registry: DeviceRegistry,
+    /// What a registry says can be joined. A game stays here when the
+    /// connection to it ends, so that it can be joined again.
+    pub(crate) listed_hosts: HashMap<String, BMRegistryInfo>,
     pub(crate) seq_by_channel: HashMap<ChannelType, i32>,
     pub(crate) local_device: DeviceCore,
     pub(crate) local_info: Option<BMRegistryInfo>,
@@ -24,6 +27,7 @@ impl EngineState {
     pub fn new(local_device: DeviceCore) -> Self {
         Self {
             registry: DeviceRegistry::default(),
+            listed_hosts: HashMap::new(),
             seq_by_channel: HashMap::new(),
             local_device,
             local_info: None,
@@ -105,6 +109,15 @@ impl EngineState {
 
         let record = DeviceRecord::new(core, Some(info));
         self.registry.upsert(record);
+    }
+
+    /// Takes a registry's word that a host can be joined.
+    pub(crate) fn list_host(&mut self, info: BMRegistryInfo) {
+        let device_id = info.device.device_id.clone();
+        self.upsert_registry_info(info);
+        if let Some(info) = self.registry_info_of(&device_id) {
+            self.listed_hosts.insert(device_id, info);
+        }
     }
 
     /// The hosts a registry list answers with, whoever asked. A list carries

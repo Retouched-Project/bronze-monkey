@@ -23,11 +23,11 @@ class Error(Exception):
 
     code: ErrorCode
 
-class BMEnginePy:
+class Engine:
     def __init__(self, device: DeviceCore) -> None: ...
     def configure(self, config: EngineConfig) -> None: ...
     def pending_registrations(self) -> list[BMRegistryInfo]: ...
-    def get_registry(self) -> list[DeviceRecord]: ...
+    def registry(self) -> list[DeviceRecord]: ...
     def process_incoming(
         self, data: bytes, arrival: Arrival | None = None
     ) -> ProcessOutput: ...
@@ -36,13 +36,13 @@ class BMEnginePy:
     def register_button_handlers(self, handlers: list[str]) -> None: ...
     def clear_button_handlers(self) -> None: ...
 
-class SchemeAssemblerPy:
+class SchemeAssembler:
     def __init__(self) -> None: ...
     def offer(self, set_id: str, blob: bytes) -> SchemeOffer: ...
     def current(self) -> bytes | None: ...
     def reset(self) -> None: ...
 
-class FramerPy:
+class Framer:
     def __init__(self, max_len: int | None = None) -> None: ...
     @property
     def max_len(self) -> int: ...
@@ -51,7 +51,7 @@ class FramerPy:
     @property
     def pending(self) -> int: ...
 
-class PolicySnifferPy:
+class PolicySniffer:
     def __init__(self) -> None: ...
     def feed(self, data: bytes) -> Sniff: ...
     @property
@@ -59,7 +59,7 @@ class PolicySnifferPy:
     def hung_up(self) -> bool: ...
     def reset(self) -> None: ...
 
-class HandshakerPy:
+class Handshaker:
     def __init__(
         self,
         role: LinkRole | int,
@@ -93,14 +93,14 @@ def generate_app_id() -> str: ...
 # Run: UPDATE_BINDINGS=1 cargo test bindings
 
 class DeviceType(IntEnum):
-    Any = 0
-    Unity = 1
-    IPhone = 2
-    Flash = 3
-    Android = 4
-    Native = 5
-    Palm = 6
-    Server = 7
+    ANY = 0
+    UNITY = 1
+    IPHONE = 2
+    FLASH = 3
+    ANDROID = 4
+    NATIVE = 5
+    PALM = 6
+    SERVER = 7
 
 class BMAddress(TypedDict):
     address: str
@@ -147,20 +147,20 @@ class Arrival(TypedDict):
     now_ms: NotRequired[int | None]
 
 class ChannelType(IntEnum):
-    Broadcast = 0
-    Acceleration = 1
-    Touch = 2
-    Message = 3
-    String = 4
-    Bytes = 5
-    Gyro = 6
-    Orientation = 7
-    DPad = 8
+    BROADCAST = 0
+    ACCELERATION = 1
+    TOUCH = 2
+    MESSAGE = 3
+    STRING = 4
+    BYTES = 5
+    GYRO = 6
+    ORIENTATION = 7
+    DPAD = 8
 
-class BMReliability(IntEnum):
-    Unreliable = 0
-    ReliableUnordered = 1
-    ReliableOrdered = 2
+class Reliability(IntEnum):
+    UNRELIABLE = 0
+    RELIABLE_UNORDERED = 1
+    RELIABLE_ORDERED = 2
 
 StringValue = TypedDict("StringValue", {"String": str})
 
@@ -209,11 +209,11 @@ class Acceleration(TypedDict):
     z: float
 
 class TouchState(IntEnum):
-    Began = 1
-    Moved = 2
-    Stationary = 3
-    Ended = 4
-    Cancelled = 5
+    BEGAN = 1
+    MOVED = 2
+    STATIONARY = 3
+    ENDED = 4
+    CANCELLED = 5
 
 class Touch(TypedDict):
     id: int
@@ -314,10 +314,10 @@ BMObject = Union[
 ]
 
 class TouchPhase(IntEnum):
-    Began = 1
-    Moved = 2
-    Ended = 4
-    Cancelled = 5
+    BEGAN = 1
+    MOVED = 2
+    ENDED = 4
+    CANCELLED = 5
 
 class PointerInput(TypedDict):
     type: Literal["Pointer"]
@@ -337,16 +337,16 @@ TouchInput = Union[
 ]
 
 class Sensor(IntEnum):
-    Touch = 0
-    Accel = 1
-    Gyro = 2
-    Orientation = 3
+    TOUCH = 0
+    ACCEL = 1
+    GYRO = 2
+    ORIENTATION = 3
 
 class ControlMode(IntEnum):
-    Game = 0
-    Text = 1
-    Nav = 2
-    Wait = 3
+    GAME = 0
+    TEXT = 1
+    NAV = 2
+    WAIT = 3
 
 class Screen(TypedDict):
     width: int
@@ -365,7 +365,7 @@ class RawCommand(TypedDict):
     type: Literal["Raw"]
     target: str
     channel: ChannelType | int
-    reliability: BMReliability | int
+    reliability: Reliability | int
     payload: bytes
 
 class SendObjectCommand(TypedDict):
@@ -373,7 +373,7 @@ class SendObjectCommand(TypedDict):
     target: str
     object: BMObject
     channel: NotRequired[ChannelType | int | None]
-    reliability: NotRequired[BMReliability | int | None]
+    reliability: NotRequired[Reliability | int | None]
 
 class InvokeCommand(TypedDict):
     type: Literal["Invoke"]
@@ -520,8 +520,8 @@ class ConfigureSensorCommand(TypedDict):
 class SetReliabilityCommand(TypedDict):
     type: Literal["SetReliability"]
     target: str
-    touch: BMReliability | int
-    sensors: BMReliability | int
+    touch: Reliability | int
+    sensors: Reliability | int
 
 class SetControlModeCommand(TypedDict):
     type: Literal["SetControlMode"]
@@ -552,8 +552,8 @@ class SendControlSchemeCommand(TypedDict):
     target: str
     xml: bytes
 
-class UpdateSchemeCommand(TypedDict):
-    type: Literal["UpdateScheme"]
+class SendControlSchemeUpdateCommand(TypedDict):
+    type: Literal["SendControlSchemeUpdate"]
     target: str
     xml: bytes
 
@@ -709,8 +709,8 @@ class AddMenuOptionCommand(TypedDict):
     close_on_select: bool
     icon: int
 
-class SendSchemeUpdateCommand(TypedDict):
-    type: Literal["SendSchemeUpdate"]
+class SendSchemeChangesCommand(TypedDict):
+    type: Literal["SendSchemeChanges"]
     target: str
     index: NotRequired[int | None]
 
@@ -787,7 +787,7 @@ Command = Union[
     PingCommand,
     RequestControlSchemeCommand,
     SendControlSchemeCommand,
-    UpdateSchemeCommand,
+    SendControlSchemeUpdateCommand,
     LoadSchemeCommand,
     AssignSchemeCommand,
     BeginSchemeCommand,
@@ -811,7 +811,7 @@ Command = Union[
     ReplaceArtworkCommand,
     RemoveObjectCommand,
     AddMenuOptionCommand,
-    SendSchemeUpdateCommand,
+    SendSchemeChangesCommand,
     PeerReachableCommand,
     ControlSchemeParsedCommand,
     StoreCookieCommand,
@@ -828,12 +828,12 @@ class BMVersion(TypedDict):
     build: int
 
 class PacketType(IntEnum):
-    Data = 0
-    Ping = 1
-    Ack = 2
-    Echo = 3
-    Analysis = 4
-    KeepAlive = 5
+    DATA = 0
+    PING = 1
+    ACK = 2
+    ECHO = 3
+    ANALYSIS = 4
+    KEEP_ALIVE = 5
 
 class HandshakeView(TypedDict):
     type: Literal["Handshake"]
@@ -862,15 +862,15 @@ WireView = Union[
 ]
 
 class LinkRole(IntEnum):
-    Initiator = 0
-    Responder = 1
+    INITIATOR = 0
+    RESPONDER = 1
 
 class LogLevel(IntEnum):
-    Error = 1
-    Warn = 2
-    Info = 3
-    Debug = 4
-    Trace = 5
+    ERROR = 1
+    WARN = 2
+    INFO = 3
+    DEBUG = 4
+    TRACE = 5
 
 class DeviceRecord(TypedDict):
     core: DeviceCore
@@ -991,8 +991,8 @@ class ButtonEvent(TypedDict):
     handler: str
     pressed: bool
 
-class MenuEventEvent(TypedDict):
-    type: Literal["MenuEvent"]
+class MenuEvent(TypedDict):
+    type: Literal["Menu"]
     sender: str
     event: str
 
@@ -1110,7 +1110,7 @@ Event = Union[
     OrientationEvent,
     DPadEvent,
     ButtonEvent,
-    MenuEventEvent,
+    MenuEvent,
     KeyStringEvent,
     NavigationEvent,
     CapabilitiesEvent,
@@ -1144,7 +1144,7 @@ Via = Union[
 class Outgoing(TypedDict):
     target_device_id: str
     channel: ChannelType | int
-    reliability: BMReliability | int
+    reliability: Reliability | int
     via: Via
     payload: bytes
 
@@ -1179,9 +1179,9 @@ SchemeOffer = Union[
 ]
 
 class VersionCheck(IntEnum):
-    Compatible = 0
-    LocalTooOld = 1
-    RemoteTooOld = 2
+    COMPATIBLE = 0
+    LOCAL_TOO_OLD = 1
+    REMOTE_TOO_OLD = 2
 
 class PassthroughOutcome(TypedDict):
     type: Literal["Passthrough"]
@@ -1231,20 +1231,20 @@ class VersionInfo(TypedDict):
     sdk_minimum: str
 
 class ErrorCode(IntEnum):
-    InvalidArgument = 1
-    InvalidPayload = 2
-    DeviceIdRequired = 3
-    DeviceTypeRequired = 4
-    ScreenRequired = 5
-    ChunkSize = 6
-    EmptyTarget = 7
-    UnknownDevice = 8
-    NotRegistered = 9
-    Encode = 10
-    BadScheme = 11
-    BadMessage = 12
-    MessageTooLong = 13
-    Panicked = 14
+    INVALID_ARGUMENT = 1
+    INVALID_PAYLOAD = 2
+    DEVICE_ID_REQUIRED = 3
+    DEVICE_TYPE_REQUIRED = 4
+    SCREEN_REQUIRED = 5
+    CHUNK_SIZE = 6
+    EMPTY_TARGET = 7
+    UNKNOWN_DEVICE = 8
+    NOT_REGISTERED = 9
+    ENCODE = 10
+    BAD_SCHEME = 11
+    BAD_MESSAGE = 12
+    MESSAGE_TOO_LONG = 13
+    PANICKED = 14
 
 class InvalidArgumentError(Error): ...
 class InvalidPayloadError(Error): ...

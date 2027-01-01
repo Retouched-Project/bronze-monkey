@@ -16,6 +16,6 @@ crosses_as_its_code! {
         Bytes = 5,
         Gyro = 6,        // can be unreliable (UDP)
         Orientation = 7, // can be unreliable (UDP)
-        DPad = 8,
+        Dpad = 8,
     }
 }

@@ -12,7 +12,7 @@ mod server_ops;
 mod time;
 
 use crate::codec::externals::bm_registry_info::BMRegistryInfo;
-use crate::codec::externals::bm_reliability::BMReliability;
+use crate::codec::externals::reliability::Reliability;
 use crate::codec::messages::bm_encoding::Value;
 use crate::config::{ConfigError, EngineConfig};
 use crate::devices::device_core::DeviceCore;
@@ -258,8 +258,8 @@ impl Engine {
 
     pub(crate) fn set_input_reliability(
         &mut self,
-        touch: Option<BMReliability>,
-        sensors: Option<BMReliability>,
+        touch: Option<Reliability>,
+        sensors: Option<Reliability>,
     ) {
         if let Some(touch) = touch {
             self.controller_policy.input_reliability.touch = Some(touch);
@@ -269,7 +269,7 @@ impl Engine {
         }
     }
 
-    pub fn reliability_for(&self, channel: ChannelType) -> BMReliability {
+    pub fn reliability_for(&self, channel: ChannelType) -> Reliability {
         let tracked = &self.controller_policy.input_reliability;
         let requested = match channel {
             ChannelType::Touch => tracked.touch,

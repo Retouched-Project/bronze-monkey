@@ -471,6 +471,23 @@ fn the_payloads_are_up_to_date() {
     );
 }
 
+#[test]
+fn every_wasm_function_is_named_the_way_javascript_does() {
+    let source = include_str!("../engine/wasm.rs");
+    for (before, after) in source
+        .match_indices("pub fn ")
+        .map(|(i, _)| source.split_at(i))
+    {
+        let name = after[7..].split(['(', '<']).next().unwrap();
+        let wanted = format!("js_name = {}", camel_case(name));
+        let attributes = before.rsplit("\n\n").next().unwrap();
+        assert!(
+            name == camel_case(name) || attributes.contains(&wanted),
+            "{name} has no {wanted}"
+        );
+    }
+}
+
 /// A signature that names a type nobody wrote would pass for `any` in a project
 /// that skips checking declaration files, which most do.
 #[test]

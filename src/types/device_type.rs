@@ -10,7 +10,7 @@ crosses_as_its_code! {
         #[default]
         Any = 0,
         Unity = 1,
-        IPhone = 2,
+        Iphone = 2,
         Flash = 3,
         Android = 4,
         Native = 5,
@@ -30,7 +30,7 @@ impl DeviceType {
     pub fn is_controller(self) -> bool {
         matches!(
             self,
-            DeviceType::Android | DeviceType::IPhone | DeviceType::Palm
+            DeviceType::Android | DeviceType::Iphone | DeviceType::Palm
         )
     }
 
@@ -38,7 +38,7 @@ impl DeviceType {
         match self {
             DeviceType::Any => "ANY",
             DeviceType::Unity => "UNITY",
-            DeviceType::IPhone => "IPHONE",
+            DeviceType::Iphone => "IPHONE",
             DeviceType::Flash => "FLASH",
             DeviceType::Android => "ANDROID",
             DeviceType::Native => "NATIVE",

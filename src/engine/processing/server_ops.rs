@@ -7,6 +7,7 @@ use crate::codec::object::BMObject;
 use crate::engine::events::Outgoing;
 use crate::engine::methods;
 use crate::policy::server::PendingRegistration;
+use crate::types::device_type::DeviceType;
 
 impl Engine {
     pub fn approve_registration(&mut self, device_id: &str) -> Vec<Outgoing> {
@@ -129,6 +130,10 @@ impl Engine {
         if self.roles.controller() && rec.core.device_type.is_game() {
             self.reset_game_session();
         }
+        // A list is only as good as the registry that keeps it.
+        if rec.core.device_type == DeviceType::Server {
+            self.state.listed_hosts.clear();
+        }
 
         let Some(info) = rec.info else {
             return out;
@@ -169,7 +174,6 @@ mod tests {
     use crate::config::EngineConfig;
     use crate::devices::bm_address::BMAddress;
     use crate::devices::device_core::DeviceCore;
-    use crate::types::device_type::DeviceType;
 
     fn registry_server() -> Engine {
         let mut eng = Engine::new(DeviceCore::new(

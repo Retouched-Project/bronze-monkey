@@ -2,7 +2,7 @@
 // Copyright (C) 2026 ddavef/KinteLiX bronze-monkey
 
 use crate::codec::externals::bm_registry_info::BMRegistryInfo;
-use crate::codec::externals::bm_reliability::BMReliability;
+use crate::codec::externals::reliability::Reliability;
 use crate::codec::messages::bm_encoding::Value;
 use crate::codec::messages::touch::Touch;
 use crate::codec::object::BMObject;
@@ -57,7 +57,7 @@ impl Via {
 pub struct Outgoing {
     pub target_device_id: String,
     pub channel: ChannelType,
-    pub reliability: BMReliability,
+    pub reliability: Reliability,
     pub via: Via,
     #[serde(with = "Bytes")]
     pub payload: Vec<u8>,
@@ -196,7 +196,7 @@ pub enum Event {
         handler: String,
         pressed: bool,
     },
-    MenuEvent {
+    Menu {
         sender: String,
         event: String,
     },
@@ -365,7 +365,7 @@ pub enum Command {
     Raw {
         target: String,
         channel: ChannelType,
-        reliability: BMReliability,
+        reliability: Reliability,
         #[serde(with = "Bytes")]
         payload: Vec<u8>,
     },
@@ -373,7 +373,7 @@ pub enum Command {
         target: String,
         object: BMObject,
         channel: Option<ChannelType>,
-        reliability: Option<BMReliability>,
+        reliability: Option<Reliability>,
     },
     Invoke {
         target: String,
@@ -494,8 +494,8 @@ pub enum Command {
     },
     SetReliability {
         target: String,
-        touch: BMReliability,
-        sensors: BMReliability,
+        touch: Reliability,
+        sensors: Reliability,
     },
     SetControlMode {
         target: String,
@@ -521,7 +521,7 @@ pub enum Command {
         #[serde(with = "Bytes")]
         xml: Vec<u8>,
     },
-    UpdateScheme {
+    SendControlSchemeUpdate {
         target: String,
         #[serde(with = "Bytes")]
         xml: Vec<u8>,
@@ -663,7 +663,7 @@ pub enum Command {
         close_on_select: bool,
         icon: i32,
     },
-    SendSchemeUpdate {
+    SendSchemeChanges {
         target: String,
         index: Option<u32>,
     },

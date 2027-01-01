@@ -211,7 +211,7 @@ pub(crate) fn fill(answer: &[u8], out: *mut u8, out_len: usize) -> Outcome<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codec::externals::registry::{bm_registry_has, bm_registry_name};
+    use crate::codec::externals::registry::{bm_class_has, bm_class_name};
     use crate::controls::assembler::SchemeAssembler;
     use crate::devices::device_core::DeviceCore;
     use crate::engine::events::Command;
@@ -312,11 +312,8 @@ mod tests {
                 InvalidArgument,
             );
             refused(!bm_version_info(null_mut(), null_mut()), InvalidArgument);
-            refused(
-                !bm_engine_handshake([0u8; 11].as_mut_ptr(), 11),
-                InvalidArgument,
-            );
-            refused(bm_registry_name(1, null_mut(), 8) == 0, InvalidArgument);
+            refused(!bm_handshake([0u8; 11].as_mut_ptr(), 11), InvalidArgument);
+            refused(bm_class_name(1, null_mut(), 8) == 0, InvalidArgument);
             refused(bm_handshaker_new(7).is_null(), InvalidArgument);
             refused(!bm_log_set_level(0), InvalidArgument);
             bm_framer_free(framer);
@@ -376,7 +373,7 @@ mod tests {
             .join()
             .unwrap();
 
-        assert!(!bm_registry_has(9999));
+        assert!(!bm_class_has(9999));
         assert!(last().is_none(), "an honest no is not a failure");
     }
 

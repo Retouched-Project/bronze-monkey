@@ -399,7 +399,7 @@ mod tests {
 
         let update = game
             .emit(
-                Command::SendSchemeUpdate {
+                Command::SendSchemeChanges {
                     target: "phone".to_string(),
                     index: None,
                 },
@@ -418,7 +418,7 @@ mod tests {
         let mut game = game_with(None);
         assert!(
             game.emit(
-                Command::SendSchemeUpdate {
+                Command::SendSchemeChanges {
                     target: "phone".to_string(),
                     index: None,
                 },
@@ -775,7 +775,7 @@ mod tests {
 
         let update = game
             .emit(
-                Command::UpdateScheme {
+                Command::SendControlSchemeUpdate {
                     target: "phone".to_string(),
                     xml: OTHER.to_vec(),
                 },
@@ -798,7 +798,7 @@ mod tests {
         assert!(!game.game_policy.button_handlers.contains("jump"));
 
         game.emit(
-            Command::UpdateScheme {
+            Command::SendControlSchemeUpdate {
                 target: "phone".to_string(),
                 xml: OTHER.to_vec(),
             },

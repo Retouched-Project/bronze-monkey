@@ -3,9 +3,9 @@
 
 #![cfg(feature = "pyo3")]
 
-use crate::codec::externals::bm_reliability::BMReliability;
 use crate::codec::externals::bm_version::BMVersion;
 use crate::codec::externals::handshake::handshake_bytes;
+use crate::codec::externals::reliability::Reliability;
 use crate::config::EngineConfig;
 use crate::controls::assembler::SchemeAssembler;
 use crate::controls::parser::BMApplicationSchemeParser;
@@ -15,7 +15,7 @@ use crate::error::{CodedError, ErrorCode, coded};
 use crate::link::negotiation::{LinkRole, VersionCheck};
 use crate::logging::LogLevel;
 use crate::types::channel_type::ChannelType;
-use crate::types::coded::UnknownCode;
+use crate::types::coded::{UnknownCode, upper_snake};
 use crate::types::control_mode::ControlMode;
 use crate::types::device_type::DeviceType;
 use crate::types::packet_type::PacketType;
@@ -98,7 +98,7 @@ impl From<UnknownCode> for PyErr {
     }
 }
 
-#[pyclass(frozen)]
+#[pyclass(name = "Engine", frozen)]
 pub struct BMEnginePy {
     inner: RwLock<Engine>,
 }
@@ -129,7 +129,7 @@ impl BMEnginePy {
         Ok(to_py(py, &pending)?)
     }
 
-    fn get_registry<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+    fn registry<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let snapshot = read(&self.inner, py)?.registry().snapshot();
         Ok(to_py(py, &snapshot)?)
     }
@@ -212,7 +212,7 @@ fn parse_control_scheme_xml<'py>(
     Ok(PyBytes::new(py, &scheme.encode_to_vec()))
 }
 
-#[pyclass(frozen)]
+#[pyclass(name = "SchemeAssembler", frozen)]
 pub struct SchemeAssemblerPy {
     inner: RwLock<SchemeAssembler>,
 }
@@ -264,7 +264,7 @@ fn build_wire<'py>(py: Python<'py>, view: Bound<'py, PyAny>) -> PyResult<Bound<'
 }
 
 /// Reassembles messages from a stream that arrives in arbitrary pieces.
-#[pyclass(frozen)]
+#[pyclass(name = "Framer", frozen)]
 pub struct FramerPy {
     inner: RwLock<crate::link::framing::Framer>,
 }
@@ -329,9 +329,9 @@ fn policy_response<'py>(py: Python<'py>) -> Bound<'py, PyBytes> {
 
 /// Watches the head of one connection for a policy request, for transports
 /// that hand over bytes rather than let them be peeked.
-#[pyclass(frozen)]
+#[pyclass(name = "PolicySniffer", frozen)]
 pub struct PolicySnifferPy {
-    inner: RwLock<crate::link::crossdomain::Sniffer>,
+    inner: RwLock<crate::link::crossdomain::PolicySniffer>,
 }
 
 #[pymethods]
@@ -339,7 +339,7 @@ impl PolicySnifferPy {
     #[new]
     fn new() -> Self {
         Self {
-            inner: RwLock::new(crate::link::crossdomain::Sniffer::new()),
+            inner: RwLock::new(crate::link::crossdomain::PolicySniffer::new()),
         }
     }
 
@@ -371,7 +371,8 @@ impl PolicySnifferPy {
 
 fn add_int_enum(m: &Bound<'_, PyModule>, name: &str, table: &[(&str, i32)]) -> PyResult<()> {
     let py = m.py();
-    let members = PyList::new(py, table.iter().copied())?;
+    let members = table.iter().map(|(name, code)| (upper_snake(name), *code));
+    let members = PyList::new(py, members.collect::<Vec<_>>())?;
     let cls = py
         .import("enum")?
         .getattr("IntEnum")?
@@ -423,7 +424,7 @@ fn bronze_monkey_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
         TouchState,
         ControlMode,
         ChannelType,
-        BMReliability,
+        Reliability,
         LinkRole,
         LogLevel,
         Sensor,
@@ -451,7 +452,7 @@ fn bronze_monkey_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 
 /// Tracks the version exchange for one connection.
-#[pyclass(frozen)]
+#[pyclass(name = "Handshaker", frozen)]
 pub struct HandshakerPy {
     inner: RwLock<crate::link::negotiation::Handshaker>,
 }

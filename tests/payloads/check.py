@@ -17,10 +17,10 @@ from typing import Any
 import payloads
 
 from bronze_monkey import (
-    BMEnginePy,
+    Engine,
     DeviceType,
     Error,
-    HandshakerPy,
+    Handshaker,
     InvalidArgumentError,
     InvalidPayloadError,
     PanickedError,
@@ -32,9 +32,9 @@ from bronze_monkey import (
 NOT_UNDERSTOOD = (InvalidArgumentError, InvalidPayloadError, PanickedError)
 
 
-def engine() -> BMEnginePy:
-    return BMEnginePy(
-        {"device_id": "a", "device_name": "a", "device_type": DeviceType.Native}
+def engine() -> Engine:
+    return Engine(
+        {"device_id": "a", "device_name": "a", "device_type": DeviceType.NATIVE}
     )
 
 
@@ -58,12 +58,12 @@ def main() -> int:
         assert inspect_wire(build_wire(view)) == view
     return sum(
         [
-            understood("DeviceCore", payloads.DeviceCore, BMEnginePy),
+            understood("DeviceCore", payloads.DeviceCore, Engine),
             understood("EngineConfig", payloads.EngineConfig, lambda c: engine().configure(c)),
             understood("Arrival", payloads.Arrival, lambda a: engine().process_incoming(b"", a)),
             understood("Command", payloads.Command, lambda c: engine().emit(c)),
             understood("WireView", payloads.WireView, build_wire),
-            understood("LinkRole", payloads.LinkRole, HandshakerPy),
+            understood("LinkRole", payloads.LinkRole, Handshaker),
             understood("LogLevel", payloads.LogLevel, set_log_level),
         ]
     )

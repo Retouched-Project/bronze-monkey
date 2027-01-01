@@ -15,14 +15,15 @@ parse_deps = false
 crates = ["bronze-monkey"]
 
 [export]
-prefix = ""
+prefix = "Bm"
+item_types = ["enums", "structs", "opaque", "typedefs", "functions"]
 include = [
     "DeviceType",
     "PacketType",
     "TouchState",
     "ControlMode",
     "ChannelType",
-    "BMReliability",
+    "Reliability",
     "LinkRole",
     "LogLevel",
     "Sensor",
@@ -32,4 +33,4 @@ include = [
 ]
 
 [enum]
-prefix_with_name = true
+rename_variants = "QualifiedScreamingSnakeCase"

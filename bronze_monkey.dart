@@ -10,27 +10,27 @@ T? _optional<T>(Object? value, T Function(Object value) read) =>
     value == null ? null : read(value);
 
 enum DeviceType {
-  Any(0),
-  Unity(1),
-  IPhone(2),
-  Flash(3),
-  Android(4),
-  Native(5),
-  Palm(6),
-  Server(7);
+  any(0),
+  unity(1),
+  iphone(2),
+  flash(3),
+  android(4),
+  native(5),
+  palm(6),
+  server(7);
 
   final int value;
   const DeviceType(this.value);
 
   static DeviceType fromValue(int value) => switch (value) {
-    0 => Any,
-    1 => Unity,
-    2 => IPhone,
-    3 => Flash,
-    4 => Android,
-    5 => Native,
-    6 => Palm,
-    7 => Server,
+    0 => any,
+    1 => unity,
+    2 => iphone,
+    3 => flash,
+    4 => android,
+    5 => native,
+    6 => palm,
+    7 => server,
     _ => throw FormatException('No DeviceType has the value $value'),
   };
 }
@@ -172,46 +172,46 @@ final class Arrival {
 }
 
 enum ChannelType {
-  Broadcast(0),
-  Acceleration(1),
-  Touch(2),
-  Message(3),
-  String(4),
-  Bytes(5),
-  Gyro(6),
-  Orientation(7),
-  DPad(8);
+  broadcast(0),
+  acceleration(1),
+  touch(2),
+  message(3),
+  string(4),
+  bytes(5),
+  gyro(6),
+  orientation(7),
+  dpad(8);
 
   final int value;
   const ChannelType(this.value);
 
   static ChannelType fromValue(int value) => switch (value) {
-    0 => Broadcast,
-    1 => Acceleration,
-    2 => Touch,
-    3 => Message,
-    4 => String,
-    5 => Bytes,
-    6 => Gyro,
-    7 => Orientation,
-    8 => DPad,
+    0 => broadcast,
+    1 => acceleration,
+    2 => touch,
+    3 => message,
+    4 => string,
+    5 => bytes,
+    6 => gyro,
+    7 => orientation,
+    8 => dpad,
     _ => throw FormatException('No ChannelType has the value $value'),
   };
 }
 
-enum BMReliability {
-  Unreliable(0),
-  ReliableUnordered(1),
-  ReliableOrdered(2);
+enum Reliability {
+  unreliable(0),
+  reliableUnordered(1),
+  reliableOrdered(2);
 
   final int value;
-  const BMReliability(this.value);
+  const Reliability(this.value);
 
-  static BMReliability fromValue(int value) => switch (value) {
-    0 => Unreliable,
-    1 => ReliableUnordered,
-    2 => ReliableOrdered,
-    _ => throw FormatException('No BMReliability has the value $value'),
+  static Reliability fromValue(int value) => switch (value) {
+    0 => unreliable,
+    1 => reliableUnordered,
+    2 => reliableOrdered,
+    _ => throw FormatException('No Reliability has the value $value'),
   };
 }
 
@@ -389,21 +389,21 @@ final class Acceleration {
 }
 
 enum TouchState {
-  Began(1),
-  Moved(2),
-  Stationary(3),
-  Ended(4),
-  Cancelled(5);
+  began(1),
+  moved(2),
+  stationary(3),
+  ended(4),
+  cancelled(5);
 
   final int value;
   const TouchState(this.value);
 
   static TouchState fromValue(int value) => switch (value) {
-    1 => Began,
-    2 => Moved,
-    3 => Stationary,
-    4 => Ended,
-    5 => Cancelled,
+    1 => began,
+    2 => moved,
+    3 => stationary,
+    4 => ended,
+    5 => cancelled,
     _ => throw FormatException('No TouchState has the value $value'),
   };
 }
@@ -797,19 +797,19 @@ final class BMParameterObject extends BMObject {
 }
 
 enum TouchPhase {
-  Began(1),
-  Moved(2),
-  Ended(4),
-  Cancelled(5);
+  began(1),
+  moved(2),
+  ended(4),
+  cancelled(5);
 
   final int value;
   const TouchPhase(this.value);
 
   static TouchPhase fromValue(int value) => switch (value) {
-    1 => Began,
-    2 => Moved,
-    4 => Ended,
-    5 => Cancelled,
+    1 => began,
+    2 => moved,
+    4 => ended,
+    5 => cancelled,
     _ => throw FormatException('No TouchPhase has the value $value'),
   };
 }
@@ -873,37 +873,37 @@ final class CancelAllInput extends TouchInput {
 }
 
 enum Sensor {
-  Touch(0),
-  Accel(1),
-  Gyro(2),
-  Orientation(3);
+  touch(0),
+  accel(1),
+  gyro(2),
+  orientation(3);
 
   final int value;
   const Sensor(this.value);
 
   static Sensor fromValue(int value) => switch (value) {
-    0 => Touch,
-    1 => Accel,
-    2 => Gyro,
-    3 => Orientation,
+    0 => touch,
+    1 => accel,
+    2 => gyro,
+    3 => orientation,
     _ => throw FormatException('No Sensor has the value $value'),
   };
 }
 
 enum ControlMode {
-  Game(0),
-  Text(1),
-  Nav(2),
-  Wait(3);
+  game(0),
+  text(1),
+  nav(2),
+  wait(3);
 
   final int value;
   const ControlMode(this.value);
 
   static ControlMode fromValue(int value) => switch (value) {
-    0 => Game,
-    1 => Text,
-    2 => Nav,
-    3 => Wait,
+    0 => game,
+    1 => text,
+    2 => nav,
+    3 => wait,
     _ => throw FormatException('No ControlMode has the value $value'),
   };
 }
@@ -994,7 +994,7 @@ sealed class Command {
     'Ping' => PingCommand.fromMap(map),
     'RequestControlScheme' => RequestControlSchemeCommand.fromMap(map),
     'SendControlScheme' => SendControlSchemeCommand.fromMap(map),
-    'UpdateScheme' => UpdateSchemeCommand.fromMap(map),
+    'SendControlSchemeUpdate' => SendControlSchemeUpdateCommand.fromMap(map),
     'LoadScheme' => LoadSchemeCommand.fromMap(map),
     'AssignScheme' => AssignSchemeCommand.fromMap(map),
     'BeginScheme' => BeginSchemeCommand.fromMap(map),
@@ -1018,7 +1018,7 @@ sealed class Command {
     'ReplaceArtwork' => ReplaceArtworkCommand.fromMap(map),
     'RemoveObject' => RemoveObjectCommand.fromMap(map),
     'AddMenuOption' => AddMenuOptionCommand.fromMap(map),
-    'SendSchemeUpdate' => SendSchemeUpdateCommand.fromMap(map),
+    'SendSchemeChanges' => SendSchemeChangesCommand.fromMap(map),
     'PeerReachable' => PeerReachableCommand.fromMap(map),
     'ControlSchemeParsed' => ControlSchemeParsedCommand.fromMap(map),
     'StoreCookie' => StoreCookieCommand.fromMap(map),
@@ -1036,7 +1036,7 @@ sealed class Command {
 final class RawCommand extends Command {
   final String target;
   final ChannelType channel;
-  final BMReliability reliability;
+  final Reliability reliability;
   final Uint8List payload;
 
   const RawCommand({
@@ -1049,7 +1049,7 @@ final class RawCommand extends Command {
   RawCommand.fromMap(Map map)
     : target = map['target'] as String,
       channel = ChannelType.fromValue(map['channel'] as int),
-      reliability = BMReliability.fromValue(map['reliability'] as int),
+      reliability = Reliability.fromValue(map['reliability'] as int),
       payload = map['payload'] as Uint8List;
 
   @override
@@ -1066,7 +1066,7 @@ final class SendObjectCommand extends Command {
   final String target;
   final BMObject object;
   final ChannelType? channel;
-  final BMReliability? reliability;
+  final Reliability? reliability;
 
   const SendObjectCommand({
     required this.target,
@@ -1079,7 +1079,7 @@ final class SendObjectCommand extends Command {
     : target = map['target'] as String,
       object = BMObject.fromMap(map['object'] as Map),
       channel = _optional(map['channel'], (value) => ChannelType.fromValue(value as int)),
-      reliability = _optional(map['reliability'], (value) => BMReliability.fromValue(value as int));
+      reliability = _optional(map['reliability'], (value) => Reliability.fromValue(value as int));
 
   @override
   Map<String, Object?> toMap() => {
@@ -1686,8 +1686,8 @@ final class ConfigureSensorCommand extends Command {
 
 final class SetReliabilityCommand extends Command {
   final String target;
-  final BMReliability touch;
-  final BMReliability sensors;
+  final Reliability touch;
+  final Reliability sensors;
 
   const SetReliabilityCommand({
     required this.target,
@@ -1697,8 +1697,8 @@ final class SetReliabilityCommand extends Command {
 
   SetReliabilityCommand.fromMap(Map map)
     : target = map['target'] as String,
-      touch = BMReliability.fromValue(map['touch'] as int),
-      sensors = BMReliability.fromValue(map['sensors'] as int);
+      touch = Reliability.fromValue(map['touch'] as int),
+      sensors = Reliability.fromValue(map['sensors'] as int);
 
   @override
   Map<String, Object?> toMap() => {
@@ -1831,22 +1831,22 @@ final class SendControlSchemeCommand extends Command {
   };
 }
 
-final class UpdateSchemeCommand extends Command {
+final class SendControlSchemeUpdateCommand extends Command {
   final String target;
   final Uint8List xml;
 
-  const UpdateSchemeCommand({
+  const SendControlSchemeUpdateCommand({
     required this.target,
     required this.xml,
   });
 
-  UpdateSchemeCommand.fromMap(Map map)
+  SendControlSchemeUpdateCommand.fromMap(Map map)
     : target = map['target'] as String,
       xml = map['xml'] as Uint8List;
 
   @override
   Map<String, Object?> toMap() => {
-    'type': 'UpdateScheme',
+    'type': 'SendControlSchemeUpdate',
     'target': target,
     'xml': xml,
   };
@@ -2483,22 +2483,22 @@ final class AddMenuOptionCommand extends Command {
   };
 }
 
-final class SendSchemeUpdateCommand extends Command {
+final class SendSchemeChangesCommand extends Command {
   final String target;
   final int? index;
 
-  const SendSchemeUpdateCommand({
+  const SendSchemeChangesCommand({
     required this.target,
     this.index,
   });
 
-  SendSchemeUpdateCommand.fromMap(Map map)
+  SendSchemeChangesCommand.fromMap(Map map)
     : target = map['target'] as String,
       index = map['index'] as int?;
 
   @override
   Map<String, Object?> toMap() => {
-    'type': 'SendSchemeUpdate',
+    'type': 'SendSchemeChanges',
     'target': target,
     'index': index,
   };
@@ -2688,23 +2688,23 @@ final class BMVersion {
 }
 
 enum PacketType {
-  Data(0),
-  Ping(1),
-  Ack(2),
-  Echo(3),
-  Analysis(4),
-  KeepAlive(5);
+  data(0),
+  ping(1),
+  ack(2),
+  echo(3),
+  analysis(4),
+  keepAlive(5);
 
   final int value;
   const PacketType(this.value);
 
   static PacketType fromValue(int value) => switch (value) {
-    0 => Data,
-    1 => Ping,
-    2 => Ack,
-    3 => Echo,
-    4 => Analysis,
-    5 => KeepAlive,
+    0 => data,
+    1 => ping,
+    2 => ack,
+    3 => echo,
+    4 => analysis,
+    5 => keepAlive,
     _ => throw FormatException('No PacketType has the value $value'),
   };
 }
@@ -2759,11 +2759,11 @@ final class PacketView extends WireView {
 
   const PacketView({
     this.sequence = 0,
-    this.channel = ChannelType.Broadcast,
+    this.channel = ChannelType.broadcast,
     this.timestamp = 0.0,
     this.rtt = 0.0,
-    this.packetType = PacketType.Data,
-    this.deviceType = DeviceType.Any,
+    this.packetType = PacketType.data,
+    this.deviceType = DeviceType.any,
     this.deviceId = '',
     this.deviceName = '',
     this.message,
@@ -2796,35 +2796,35 @@ final class PacketView extends WireView {
 }
 
 enum LinkRole {
-  Initiator(0),
-  Responder(1);
+  initiator(0),
+  responder(1);
 
   final int value;
   const LinkRole(this.value);
 
   static LinkRole fromValue(int value) => switch (value) {
-    0 => Initiator,
-    1 => Responder,
+    0 => initiator,
+    1 => responder,
     _ => throw FormatException('No LinkRole has the value $value'),
   };
 }
 
 enum LogLevel {
-  Error(1),
-  Warn(2),
-  Info(3),
-  Debug(4),
-  Trace(5);
+  error(1),
+  warn(2),
+  info(3),
+  debug(4),
+  trace(5);
 
   final int value;
   const LogLevel(this.value);
 
   static LogLevel fromValue(int value) => switch (value) {
-    1 => Error,
-    2 => Warn,
-    3 => Info,
-    4 => Debug,
-    5 => Trace,
+    1 => error,
+    2 => warn,
+    3 => info,
+    4 => debug,
+    5 => trace,
     _ => throw FormatException('No LogLevel has the value $value'),
   };
 }
@@ -2875,7 +2875,7 @@ sealed class Event {
     'Orientation' => OrientationEvent.fromMap(map),
     'DPad' => DPadEvent.fromMap(map),
     'Button' => ButtonEvent.fromMap(map),
-    'MenuEvent' => MenuEventEvent.fromMap(map),
+    'Menu' => MenuEvent.fromMap(map),
     'KeyString' => KeyStringEvent.fromMap(map),
     'Navigation' => NavigationEvent.fromMap(map),
     'Capabilities' => CapabilitiesEvent.fromMap(map),
@@ -3379,22 +3379,22 @@ final class ButtonEvent extends Event {
   };
 }
 
-final class MenuEventEvent extends Event {
+final class MenuEvent extends Event {
   final String sender;
   final String event;
 
-  const MenuEventEvent({
+  const MenuEvent({
     required this.sender,
     required this.event,
   });
 
-  MenuEventEvent.fromMap(Map map)
+  MenuEvent.fromMap(Map map)
     : sender = map['sender'] as String,
       event = map['event'] as String;
 
   @override
   Map<String, Object?> toMap() => {
-    'type': 'MenuEvent',
+    'type': 'Menu',
     'sender': sender,
     'event': event,
   };
@@ -3820,7 +3820,7 @@ final class DatagramVia extends Via {
 final class Outgoing {
   final String targetDeviceId;
   final ChannelType channel;
-  final BMReliability reliability;
+  final Reliability reliability;
   final Via via;
   final Uint8List payload;
 
@@ -3835,7 +3835,7 @@ final class Outgoing {
   Outgoing.fromMap(Map map)
     : targetDeviceId = map['target_device_id'] as String,
       channel = ChannelType.fromValue(map['channel'] as int),
-      reliability = BMReliability.fromValue(map['reliability'] as int),
+      reliability = Reliability.fromValue(map['reliability'] as int),
       via = Via.fromMap(map['via'] as Map),
       payload = map['payload'] as Uint8List;
 
@@ -3935,17 +3935,17 @@ final class NotSchemeOffer extends SchemeOffer {
 }
 
 enum VersionCheck {
-  Compatible(0),
-  LocalTooOld(1),
-  RemoteTooOld(2);
+  compatible(0),
+  localTooOld(1),
+  remoteTooOld(2);
 
   final int value;
   const VersionCheck(this.value);
 
   static VersionCheck fromValue(int value) => switch (value) {
-    0 => Compatible,
-    1 => LocalTooOld,
-    2 => RemoteTooOld,
+    0 => compatible,
+    1 => localTooOld,
+    2 => remoteTooOld,
     _ => throw FormatException('No VersionCheck has the value $value'),
   };
 }
@@ -4119,39 +4119,39 @@ final class VersionInfo {
 }
 
 enum ErrorCode {
-  InvalidArgument(1),
-  InvalidPayload(2),
-  DeviceIdRequired(3),
-  DeviceTypeRequired(4),
-  ScreenRequired(5),
-  ChunkSize(6),
-  EmptyTarget(7),
-  UnknownDevice(8),
-  NotRegistered(9),
-  Encode(10),
-  BadScheme(11),
-  BadMessage(12),
-  MessageTooLong(13),
-  Panicked(14);
+  invalidArgument(1),
+  invalidPayload(2),
+  deviceIdRequired(3),
+  deviceTypeRequired(4),
+  screenRequired(5),
+  chunkSize(6),
+  emptyTarget(7),
+  unknownDevice(8),
+  notRegistered(9),
+  encode(10),
+  badScheme(11),
+  badMessage(12),
+  messageTooLong(13),
+  panicked(14);
 
   final int value;
   const ErrorCode(this.value);
 
   static ErrorCode fromValue(int value) => switch (value) {
-    1 => InvalidArgument,
-    2 => InvalidPayload,
-    3 => DeviceIdRequired,
-    4 => DeviceTypeRequired,
-    5 => ScreenRequired,
-    6 => ChunkSize,
-    7 => EmptyTarget,
-    8 => UnknownDevice,
-    9 => NotRegistered,
-    10 => Encode,
-    11 => BadScheme,
-    12 => BadMessage,
-    13 => MessageTooLong,
-    14 => Panicked,
+    1 => invalidArgument,
+    2 => invalidPayload,
+    3 => deviceIdRequired,
+    4 => deviceTypeRequired,
+    5 => screenRequired,
+    6 => chunkSize,
+    7 => emptyTarget,
+    8 => unknownDevice,
+    9 => notRegistered,
+    10 => encode,
+    11 => badScheme,
+    12 => badMessage,
+    13 => messageTooLong,
+    14 => panicked,
     _ => throw FormatException('No ErrorCode has the value $value'),
   };
 }

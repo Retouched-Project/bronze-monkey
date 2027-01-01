@@ -10,7 +10,7 @@
 //! what lets a caller hand them over at the boundary rather than one by one.
 
 use super::Engine;
-use crate::codec::externals::bm_reliability::BMReliability;
+use crate::codec::externals::reliability::Reliability;
 use crate::codec::messages::touch::Touch;
 use crate::engine::events::{Outgoing, TouchInput, TouchPhase};
 use crate::types::channel_type::ChannelType;
@@ -197,7 +197,7 @@ impl Engine {
     /// game that lost the datagram is not left holding a stale position for as
     /// long as the finger lasts.
     pub(crate) fn touch_repeat_due(&self) -> Option<u64> {
-        let unreliable = self.reliability_for(ChannelType::Touch) == BMReliability::Unreliable;
+        let unreliable = self.reliability_for(ChannelType::Touch) == Reliability::Unreliable;
         if self.touch.pending.is_empty() || !unreliable {
             return None;
         }
@@ -444,7 +444,7 @@ mod tests {
     #[test]
     fn held_back_input_still_arrives_when_touch_is_reliable() {
         let mut eng = controller();
-        eng.set_input_reliability(Some(BMReliability::ReliableOrdered), None);
+        eng.set_input_reliability(Some(Reliability::ReliableOrdered), None);
         feed(&mut eng, 0, vec![pointer(0, 1.0, TouchPhase::Began)]);
 
         let held = feed(&mut eng, 10, vec![pointer(0, 4.0, TouchPhase::Moved)]);
@@ -462,7 +462,7 @@ mod tests {
     #[test]
     fn a_set_with_nothing_new_owes_no_flush() {
         let mut eng = controller();
-        eng.set_input_reliability(Some(BMReliability::ReliableOrdered), None);
+        eng.set_input_reliability(Some(Reliability::ReliableOrdered), None);
         feed(&mut eng, 0, vec![pointer(0, 1.0, TouchPhase::Began)]);
 
         assert_eq!(eng.touch_flush_due(), None, "the set has just gone");
@@ -506,7 +506,7 @@ mod tests {
     #[test]
     fn a_reliable_set_is_not_repeated() {
         let mut eng = controller();
-        eng.set_input_reliability(Some(BMReliability::ReliableOrdered), None);
+        eng.set_input_reliability(Some(Reliability::ReliableOrdered), None);
         feed(&mut eng, 0, vec![pointer(0, 1.0, TouchPhase::Began)]);
 
         assert!(eng.handle_time(100).outgoings.is_empty());

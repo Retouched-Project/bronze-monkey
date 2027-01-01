@@ -47,7 +47,7 @@ fn choice(out: &mut String, ty: &Type, members: &[(String, i64)]) {
     let _ = writeln!(out, "enum {name} {{");
     for (i, (member, code)) in members.iter().enumerate() {
         let end = if i + 1 == members.len() { ';' } else { ',' };
-        let _ = writeln!(out, "  {member}({code}){end}");
+        let _ = writeln!(out, "  {}({code}){end}", lower_first(member));
     }
     let _ = write!(
         out,
@@ -59,7 +59,7 @@ fn choice(out: &mut String, ty: &Type, members: &[(String, i64)]) {
 "
     );
     for (member, code) in members {
-        let _ = writeln!(out, "    {code} => {member},");
+        let _ = writeln!(out, "    {code} => {},", lower_first(member));
     }
     let _ = write!(
         out,
@@ -210,7 +210,7 @@ impl Class<'_> {
             (Kind::Str, Some(Json::String(text))) if text.is_empty() => Some("''".into()),
             (Kind::Named(name), Some(value)) => members(self.types, name)
                 .and_then(|members| members.iter().find(|(_, code)| *value == *code))
-                .map(|(member, _)| format!("{name}.{member}")),
+                .map(|(member, _)| format!("{name}.{}", lower_first(member))),
             _ => None,
         };
         written.unwrap_or_else(|| {
@@ -259,6 +259,11 @@ fn members<'a>(types: &'a [Type], name: &str) -> Option<&'a [(String, i64)]> {
         Shape::Choice(members) => Some(members),
         _ => None,
     }
+}
+
+/// How Dart writes the name of a choice.
+fn lower_first(name: &str) -> String {
+    name[..1].to_ascii_lowercase() + &name[1..]
 }
 
 fn hint(kind: &Kind) -> String {
